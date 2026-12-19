@@ -68,7 +68,7 @@ Every setting is required. A missing or unknown one stops the report.
 | `units` | `1`, or `1000` if the file is in thousands, or `1000000`. Headcount is never multiplied. Nothing in the report can tell you that this is wrong, so compare one month with a number you know |
 | `amounts` | `month` if every amount is for that month alone. `year_to_date` if they add up through the year. The report refuses `year_to_date` files, so ask for a monthly export |
 | `columns` | Which column holds what. See below |
-| `ignore_columns` | Columns you have looked at and don't need. Any other extra column is an error. They are listed in the report. One that looks like a currency stops the report if it holds more than one value, or another currency than the company's |
+| `ignore_columns` | Columns you have looked at and don't need. Any other extra column is an error. They are listed in the report. A column that holds only currency codes stops the report if any of them isn't the company's, whatever the column is called. So does a column named like a currency with anything else in it. A column that only says `ALL`, as in all branches, is fine |
 | `delimiter` | What separates the columns: `,` `;` `\|` or a tab (`\t`) |
 | `skip_lines` | Title lines above the column names |
 | `date_format` | `%m/%d/%Y` is 07/31/2026, `%d/%m/%Y` is 31/07/2026, `%b %Y` is Jul 2026 |

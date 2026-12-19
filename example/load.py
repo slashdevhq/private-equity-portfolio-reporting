@@ -7,6 +7,7 @@ import io
 import json
 import re
 import sqlite3
+import unicodedata
 from calendar import monthrange
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -22,7 +23,8 @@ CURRENCIES = set("""
     HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL
     MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON
     RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX
-    USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWG $ \u20ac \u00a3 \u00a5""".split())
+    USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWG""".split())
+SIGNS = {"\u20ac": "EUR", "\u00a3": "GBP", "\u00a5": "JPY"}
 
 
 class DataError(Exception):
@@ -184,17 +186,30 @@ def read_mapping(db, path, companies):
             raise DataError(f"{where}: {safe(error)}") from None
 
 
-def check_ignored(column, values, currency):
-    """Stop if an ignored column says the amounts are in more than one currency, or in another one.
+def is_currency(value):
+    return value in CURRENCIES or len(value) == 1 and unicodedata.category(value) == "Sc"  # a sign, such as $
 
-    "Current YTD" is not a currency column, so the name has to contain a whole word. Values with digits are amounts.
+
+def check_ignored(column, values, currency):
+    """Stop if an ignored column says that amounts are in another currency than the company's.
+
+    The values decide, whatever the column is called. A column named like a currency has to say the company's currency.
+    The one exception is a column that only says ALL, as in "all branches", unless it is named like a currency.
     """
-    codes = {value.upper() for value in values if value and not re.search("[0-9]", value)}
+    found = {value.upper() for value in values if value}
+    if any(re.search("[0-9]", value) for value in found):
+        found = {value for value in found if is_currency(value)}  # a column of amounts, so a note such as n/a means nothing
+    found = {value for value in found if not re.fullmatch("[-. ]+", value)}
+    if currency.endswith("D") or currency in ("ARS", "CLP", "COP", "MXN"):
+        found = {currency if value == "$" else value for value in found}
+    found = {currency if SIGNS.get(value) == currency else value for value in found}
     words = re.sub("([a-z])([A-Z])", r"\1 \2", column).lower()
-    named = bool(re.search("(?<![a-z])(currency|curr|ccy|cur)(?![a-z])", words))
-    if len(codes) > 1 and (named or codes <= CURRENCIES) or named and codes & CURRENCIES and codes != {currency}:
-        raise ValueError(f"the ignored column {column!r} looks like a currency, with {', '.join(sorted(codes)[:5])}. "
-                         f"This company is set to {currency}, and different currencies cannot be added together")
+    named = bool(re.search("currenc|ccy|curr?(code|(?![a-z]))", words))
+    if found <= {currency} or not named and (found == {"ALL"} or not all(map(is_currency, found))):
+        return
+    raise ValueError(f"the ignored column {column!r} looks like a currency, with {', '.join(sorted(found)[:5])}. "
+                     f"This company is set to {currency}, and different currencies cannot be added together. "
+                     "If it is not a currency, take the column out of the file")
 
 
 def find_amounts(row, columns, month_columns, decimal):

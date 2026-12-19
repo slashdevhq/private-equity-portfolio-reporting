@@ -156,7 +156,7 @@ The rates in that file are made up. Ask your accountant which ones to use.
 python3 example/run.py --data path/to/files --mapping path/to/your/mapping
 ```
 
-The program only reads. It never changes your files and it saves nothing. If a file is unclear, it stops and tells you the file and line. That includes a date in the wrong format, an extra column, the same account twice, or a currency column with more than one currency.
+The program only reads. It never changes your files and it saves nothing. If a file is unclear, it stops and tells you the file and line. That includes a date in the wrong format, an extra column, the same account twice, or an ignored column that shows another currency.
 
 **Before you trust it,** compare one month per company with a report that company already uses. Keep real files out of GitHub. This repo ignores new CSV and Excel files to help prevent accidents.
 
@@ -239,14 +239,14 @@ Show it. A month marked as missing in front of everyone works better than anothe
 
 ## How we tested this
 
-- **59 automated tests pass** on Python 3.10, 3.12 and 3.14. They work out every demo number a second time in plain Python, straight from the files. They also compare the whole printed demo report, marks and messages included, with a [saved copy](example/expected_output.txt).
+- **61 automated tests pass** on Python 3.10, 3.12 and 3.14. They work out every demo number a second time in plain Python, straight from the files. They also compare the whole printed demo report, marks and messages included, with a [saved copy](example/expected_output.txt).
 - **We broke the code on purpose** while writing the tests, for example by printing 0 instead of `incomplete` or dropping a mark. When a break slipped through, we added a test for it.
 - **A second AI reviewer** tried to get a wrong total that looked complete, and found two ways. Some marks were on the wrong numbers, which is fixed. Year to date files gave inflated totals. Now they are refused when you declare them, and questioned when they look wrong. This was a software review, not an audit by an accountant.
 - **We fed it bad files:** wrong dates, currency signs, missing quotes, repeated accounts, the wrong text encoding and hidden control characters.
 
 **What it can't tell you:**
 
-- **Year to date files may slip through.** You state in the settings that amounts are for one month, and it refuses a company set to year to date. If the setting is wrong, every total still ties. The only clue is a warning when revenue reaches about 1.8 times the month before, or rises every month for at least three months. A company that is simply growing fast can get the same warning, and a file with one or two months may get none.
+- **Year to date files may slip through.** You state in the settings that amounts are for one month, and it refuses a company set to year to date. If the setting is wrong, every total still ties. The only clue is a warning when revenue reaches about 1.8 times the month before, or rises at least three months in a row with no ordinary fall before or after. A company that is simply growing fast can get the same warning, and a file with one or two months may get none.
 - **An account mapped to the wrong line** is only caught if it changes one of the company's own totals. Swap two operating costs and nothing shows.
 - **A cost in the wrong group changes gross margin without a warning** if the file has no gross margin total. Moving it between cost of sales and operating costs leaves EBITDA the same, so EBITDA still ties. The `?` is the only hint.
 - **Wrong `units` or currency settings** make every amount of a company wrong, for example 1,000 times too small, and everything still ties.

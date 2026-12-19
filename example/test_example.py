@@ -16,7 +16,7 @@ from unittest import mock
 
 import make_data
 import run
-from load import DataError, parse_amount, parse_month
+from load import DataError, check_ignored, parse_amount, parse_month
 
 JULY, AUGUST, SEPTEMBER, OCTOBER = make_data.MONTHS
 NEWEST = {  # the file each month should come from, read by a person
@@ -234,15 +234,24 @@ class ChangedFilesTest(unittest.TestCase):
 
     def test_a_fresh_start_each_year_does_not_hide_year_to_date_files(self):
         report = self.report()
-        for values, clues in (([50, 60, 10, 12], ["rises"]), ([50, 60, 10, 20], ["2.0 times", "rises"]),
-                              ([50, 60, 40, 70], []), ([50, 60], []), ([50], []), ([50, 50, 50], []), ([90, 10], []),
-                              ([50, 90], ["1.8 times"]), ([50, 89], []), ([50, 90, 80], ["1.8 times"]),
-                              ([0, 50], []), ([-50, 50], []), ([50, None, 60, 70], ["rises"])):
+        months = [f"2026-{number:02}" for number in range(1, 13)]
+        rises = lambda first, last: f"rises every month from 2026-{first:02} to 2026-{last:02}"
+        times = lambda how, month: f"is {how} times the month before in 2026-{month:02}"
+        for values, clues in (([50, 60, 70], [rises(1, 3)]), ([50, 60, 70, 10, 12, 14], [rises(1, 3), rises(4, 6)]),
+                              ([50, 60, 10, 20, 30], [times("2.0", 4), rises(3, 5)]), ([50, 60, 10, 12], []),
+                              ([50, 60, 70, 60, 70, 80], []), ([50, 60, 60, 70], []), ([50, 60], []), ([50], []),
+                              ([90, 10], []), ([50, 90], [times("1.8", 2)]), ([50, 89], []),
+                              ([50, 90, 80], [times("1.8", 2)]), ([0, 50], []), ([-50, 50], []),
+                              ([50, None, 100], []), ([50, 60, None, 70, 80], []), ([50, None, 60, 70, 80], [rises(3, 5)]),
+                              ([50, 60, 70, None, 50, 60], [rises(1, 3)]), ([None, None], [])):
             with mock.patch.object(report, "number", side_effect=values), \
-                    mock.patch.object(report, "months", make_data.MONTHS[:len(values)]):
-                found = report.year_to_date_clues("demo-hvac")
-            self.assertEqual(len(found), len(clues), values)
-            self.assertTrue(all(clue in text for clue, text in zip(clues, found)), (values, found))
+                    mock.patch.object(report, "months", months[:len(values)]):
+                self.assertEqual(report.year_to_date_clues("demo-hvac"), clues, values)
+
+    def test_a_missing_month_is_not_called_the_month_before(self):
+        self.year_to_date()
+        (self.data / "demo-parts/2026-09-09_trial-balance.csv").unlink()
+        self.assertNotIn("the month before", self.printed())
 
     def test_the_readme_example_gives_no_false_warning(self):
         self.assertNotIn("CHECK:", show("run.py", "--as-of", "2026-09-15"))
@@ -568,6 +577,28 @@ class ChangedFilesTest(unittest.TestCase):
 
 
 class SmallPartsTest(unittest.TestCase):
+    def test_ignored_columns_that_hold_another_currency(self):
+        named = ("Currency", "CURRENCYCODE", "currencycode", "CurrencyCode", "TRXCURRENCY", "TxnCurrency", "Currencies",
+                 "BASECURR", "Basecurr", "basecur", "CURCODE", "Curr.", "cur", "Txn_Cur", "TxnCurAmt", "DocCcy", "CCYCODE")
+        for column in named:
+            for values in ({"EUR"}, {"EUR", "USD"}, {"eur", ""}, {"euros"}, {"ALL"}, {"\u20ac"}, {"\u20b9"}, {"\u0435\u0432\u0440\u043e"}, {"9.50", "EUR"}):
+                with self.subTest(column=column, values=values), self.assertRaisesRegex(ValueError, "looks like a currency"):
+                    check_ignored(column, values, "USD")
+            for values in ({"USD"}, {"usd", ""}, {"$", "USD"}, {""}, set(), {"10.50", "-"}, {"1,200", "n/a"}, {"-"}):
+                with self.subTest(column=column, values=values):
+                    check_ignored(column, values, "USD")
+        for values in ({"EUR"}, {"EUR", "USD"}, {"EUR", ""}, {"ALL", "USD"}, {"TRY"}, {"\u20ac"}, {"\u20b9"}):
+            with self.subTest(values=values), self.assertRaisesRegex(ValueError, "looks like a currency"):
+                check_ignored("Type", values, "USD")
+        for column in ("Branch", "Dept", "Current YTD", "CURRENT YEAR", "Currently open", "Accuracy"):
+            for values in ({"ALL"}, {"OPS", "FIN"}, {"ADM", "ALL"}, {"EUR", "OPS"}, {"USD"}, {"10.50", "-", "n/a"}, {""}):
+                with self.subTest(column=column, values=values):
+                    check_ignored(column, values, "USD")
+        check_ignored("Currency", {"\u00a3", "GBP"}, "GBP")
+        for values in ({"$"}, {"\u00a5"}):
+            with self.assertRaises(ValueError):
+                check_ignored("Currency", values, "GBP")
+
     def test_amounts(self):
         good = {"0": 0, "12": 1200, "12.5": 1250, "1,234.56": 123456, "(1,234.50)": -123450, "-7": -700, "7.25-": -725}
         for text, value in good.items():

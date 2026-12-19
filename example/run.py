@@ -153,18 +153,25 @@ class Report:
         return marks
 
     def year_to_date_clues(self, company):
-        """Two signs of a year to date file: revenue jumps to about double, or it rises every month.
+        """Two signs of a year to date file: revenue jumps to about double, or it rises at least twice in a row.
 
-        Two months are too few for the second sign. A fall to under half can be the start of a new year.
+        Only neighbouring months are compared. A fall to under half can be the start of a new year, so it ends
+        one run of months and starts another. Any other fall means the files are not year to date.
         """
-        known = [(month, self.number(company, month, "revenue")) for month in self.months]
-        known = [(month, value) for month, value in known if value is not None]
-        steps = [(month, old, new) for (_, old), (month, new) in zip(known, known[1:])]
-        clues = [f"is {Decimal(new) / old:.1f} times the month before in {month}"
-                 for month, old, new in steps if 0 < old * 18 <= new * 10]
-        rises = [new > old for _, old, new in steps]
-        if rises.count(True) > 1 and all(up or new * 2 < old for up, (_, old, new) in zip(rises, steps)):
-            clues.append(f"rises every month from {known[0][0]} to {known[-1][0]}")
+        clues, runs, fell = [], [[]], False
+        values = [(month, self.number(company, month, "revenue")) for month in self.months]
+        for (_, old), (month, new) in zip([("", None)] + values, values):
+            if new is None:
+                continue
+            if old is None or new * 2 < old:
+                runs.append([month])
+                continue
+            fell = fell or new <= old
+            runs[-1].append(month)
+            if 0 < old * 18 <= new * 10:
+                clues.append(f"is {Decimal(new) / old:.1f} times the month before in {month}")
+        if not fell:
+            clues += [f"rises every month from {run[0]} to {run[-1]}" for run in runs if len(run) > 2]
         return clues
 
     def same_figures(self, company):
