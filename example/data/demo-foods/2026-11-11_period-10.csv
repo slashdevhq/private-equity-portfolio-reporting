@@ -1,0 +1,18 @@
+Demo Foods
+Management accounts
+Printed 2026-11-11
+Acct,Name,Week Ending,Net
+3010,Grocery sales,31-Oct-2026,605300
+3020,Food service sales,31-Oct-2026,218400
+3999,Sales total,31-Oct-2026,823700
+5010,Ingredients,31-Oct-2026,-322800
+5020,Packaging,31-Oct-2026,-45100
+5030,Plant wages,31-Oct-2026,-139500
+5999,Gross margin,31-Oct-2026,316300
+6010,Delivery,31-Oct-2026,-62300
+6020,Office wages,31-Oct-2026,-72400
+6030,Building costs,31-Oct-2026,-48900
+6450,Overflow cold storage,31-Oct-2026,-38400
+6999,Plant EBITDA,31-Oct-2026,94300
+1010,Bank balance,31-Oct-2026,398250
+9010,People on payroll,31-Oct-2026,114

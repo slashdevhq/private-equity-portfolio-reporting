@@ -1,0 +1,17 @@
+Account No,Account,Period End,Amount
+4000,Service revenue,07/31/2026,"412,300.50"
+4100,Installation revenue,07/31/2026,"288,400.00"
+4900,Refunds and credits,07/31/2026,"6,200.50"
+4999,Total revenue,07/31/2026,"694,500.00"
+5000,Technician wages,07/31/2026,"214,600.00"
+5100,Parts and equipment,07/31/2026,"131,900.00"
+5999,Gross profit,07/31/2026,"348,000.00"
+6000,Office wages,07/31/2026,"58,200.00"
+6100,Vehicles and fuel,07/31/2026,"21,450.00"
+6200,Advertising,07/31/2026,"18,000.00"
+6300,Rent and insurance,07/31/2026,"26,300.00"
+6999,EBITDA,07/31/2026,"224,050.00"
+7000,Depreciation,07/31/2026,"14,200.00"
+1000,Checking account,07/31/2026,"184,220.15"
+1010,Reserve account,07/31/2026,"150,000.00"
+9000,Headcount,07/31/2026,58

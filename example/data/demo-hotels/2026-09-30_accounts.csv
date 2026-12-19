@@ -1,0 +1,13 @@
+Code;Nominal;Month End;GBP 000
+R100;Rooms;31/08/2026;512.4
+R200;Food and drink;31/08/2026;183.9
+R999;Turnover;31/08/2026;696.3
+C100;Room costs;31/08/2026;(103.1)
+C200;Kitchen and bar costs;31/08/2026;(87.9)
+C999;Gross profit;31/08/2026;505.3
+X100;Wages;31/08/2026;(192.3)
+X200;Booking site fees;31/08/2026;(57.1)
+X300;Energy and repairs;31/08/2026;(58.8)
+X999;Adjusted EBITDA;31/08/2026;197.1
+B100;Current account;31/08/2026;341.7
+H100;Average employees;31/08/2026;66.0

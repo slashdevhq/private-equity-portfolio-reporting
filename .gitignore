@@ -1,0 +1,16 @@
+__pycache__/
+
+# Real exports are confidential. Only the made-up demo files may be committed.
+*.csv
+*.xlsx
+*.xls
+*.pdf
+!example/data/demo-*/*.csv
+!example/rates.csv
+!mapping/accounts.csv
+
+.env*
+.DS_Store
+
+# Your own copies, if you keep them in this folder.
+/my_*/
