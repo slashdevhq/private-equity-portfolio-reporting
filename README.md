@@ -255,7 +255,7 @@ Show it. A month marked as missing in front of everyone works better than anothe
 
 ## Who makes this
 
-**Slashdev is an AI-first software development company.** We build reporting, integrations and internal tools on top of the systems a business already uses.
+**[Slashdev](https://slashdev.io) is an AI-first software development company.** We build reporting, integrations and internal tools on top of the systems a business already uses.
 
 In finance, we helped Bridge Forecasting, which makes financial forecasting software, [finish its application](https://slashdev.io/our-portfolio/bridge-forecasting) inside the code it already had.
 
@@ -263,7 +263,7 @@ In finance, we helped Bridge Forecasting, which makes financial forecasting soft
 |---|---|
 | Accounts from several companies in one place | [Portfolio and fund data work](https://slashdev.io/fintech/ria-wealth-pe-fund-data-engineering) |
 | Other software for a finance business | [Finance software development](https://slashdev.io/fintech) |
-| To talk about your own setup | [Contact us](https://slashdev.io/contact) |
+| To talk about your own setup | [Book a call](https://slashdev.io/book) |
 
 ---
 
