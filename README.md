@@ -38,17 +38,17 @@ It prints revenue, gross margin, operating costs, reported EBITDA, cash and head
 
 ```text
 All USD companies (4), simple sum
-  Month       Revenue    Gross margin    GM %  Operating costs    EBITDA (reported)          Cash     Headcount      Sent
-  -------  ------------  --------------  ----  -----------------  -------------------  ------------  ------------  ------
-  2026-07   2,428,210r      1,132,460r   46.6          667,070              465,390r    2,277,080           245    4 of 4
-  2026-08   2,497,335       1,182,425r   47.3          678,925              503,500r    2,333,531           246    4 of 4
-  2026-09   2,656,725!      1,236,635!   46.5          701,686!             539,149!   incomplete           251    4 of 4
-  2026-10  incomplete      incomplete       -       incomplete           incomplete    incomplete    incomplete    3 of 4
+  Month       Revenue     Gross margin     GM %  Operating costs     EBITDA (reported)           Cash      Headcount       Sent
+  -------  -------------  ---------------  ----  ------------------  --------------------  -------------  -------------  ------
+  2026-07   2,428,210r       1,132,460?r   46.6          667,070?              465,390r     2,277,080            245     4 of 4
+  2026-08   2,497,335        1,182,425?r   47.3          678,925?              503,500r     2,333,531            246     4 of 4
+  2026-09   2,656,725!       1,236,635!?   46.5          701,686!?             539,149!    incomplete            251     4 of 4
+  2026-10  incomplete       incomplete        -       incomplete            incomplete     incomplete     incomplete     3 of 4
 ```
 
-`r` means an old month was restated. `!` means the number uses accounts that don't add up to one of the company's own totals. `?` means there was no total to check it against. `incomplete` means something is missing, so there is no total to trust yet. October says `incomplete` because one company hasn't sent it and another has a new account.
+`r` means an old month was restated. `!` means the number uses accounts that don't add up to one of the company's own totals. `?` means the company's file has no total for that number, so nothing confirms it. Demo Software sends no gross margin total, which puts a `?` on gross margin and operating costs, also in the portfolio total. Cash and headcount are never checked, so they carry no mark. `incomplete` means something is missing, so there is no total to trust yet. October says `incomplete` because one company hasn't sent it and another has a new account.
 
-<img src="assets/status-board.jpg" alt="Made-up demo data: five companies and four months. Of 20 company months, 12 are clean. Two were restated, two have totals that do not tie, one arrived late, one is missing a bank account, one has an unmapped account and one never arrived" width="100%">
+<img src="assets/status-board.jpg" alt="Made-up demo data: five companies and four months. Of 20 company months, 9 are clean. Three have no gross margin total to check, two were restated, two have totals that do not tie, one arrived late, one is missing a bank account, one has an unmapped account and one never arrived" width="100%">
 
 **These companies and numbers are invented to show the method. They aren't benchmarks.**
 
@@ -63,7 +63,7 @@ All USD companies (4), simple sum
 | **A total that doesn't tie** | Demo HVAC's September revenue total is $4,200 more than its accounts. Demo Hotels reports £12,000 more EBITDA than its accounts show |
 | **A bank account that disappeared** | Demo Auto Parts left its savings account out of September, so its cash says `incomplete` |
 
-It also lists months that end on different days, accounts and columns somebody chose to leave out, and anything it skipped or couldn't check.
+It also lists months that end on different days, months with exactly the same sales and costs, accounts and columns somebody chose to leave out, and anything it skipped or couldn't check.
 
 ### Trace any number
 
@@ -239,15 +239,17 @@ Show it. A month marked as missing in front of everyone works better than anothe
 
 ## How we tested this
 
-- **53 automated tests pass** on Python 3.10, 3.12 and 3.14. They work out every demo number a second time in plain Python, straight from the files. They also compare the whole printed demo report, marks and messages included, with a [saved copy](example/expected_output.txt).
-- **We broke the code on purpose in 69 ways,** such as printing 0 instead of `incomplete`, dropping a mark or using the oldest file. The tests noticed every one. That covers the breaks we tried, not every possible mistake.
-- **An independent review** of the first version found year to date files and misplaced `!` marks. Both are fixed and tested.
+- **59 automated tests pass** on Python 3.10, 3.12 and 3.14. They work out every demo number a second time in plain Python, straight from the files. They also compare the whole printed demo report, marks and messages included, with a [saved copy](example/expected_output.txt).
+- **We broke the code on purpose** while writing the tests, for example by printing 0 instead of `incomplete` or dropping a mark. When a break slipped through, we added a test for it.
+- **A second AI reviewer** tried to get a wrong total that looked complete, and found two ways. Some marks were on the wrong numbers, which is fixed. Year to date files gave inflated totals. Now they are refused when you declare them, and questioned when they look wrong. This was a software review, not an audit by an accountant.
 - **We fed it bad files:** wrong dates, currency signs, missing quotes, repeated accounts, the wrong text encoding and hidden control characters.
 
 **What it can't tell you:**
 
-- **Year to date files may slip through.** You state in the settings that amounts are for one month, and it refuses a company set to year to date. If the setting is wrong, every total still ties. The only clue is a warning when revenue rises every month, and it needs at least two months. A company that is simply growing gets the same warning.
+- **Year to date files may slip through.** You state in the settings that amounts are for one month, and it refuses a company set to year to date. If the setting is wrong, every total still ties. The only clue is a warning when revenue reaches about 1.8 times the month before, or rises every month for at least three months. A company that is simply growing fast can get the same warning, and a file with one or two months may get none.
 - **An account mapped to the wrong line** is only caught if it changes one of the company's own totals. Swap two operating costs and nothing shows.
+- **A cost in the wrong group changes gross margin without a warning** if the file has no gross margin total. Moving it between cost of sales and operating costs leaves EBITDA the same, so EBITDA still ties. The `?` is the only hint.
+- **Wrong `units` or currency settings** make every amount of a company wrong, for example 1,000 times too small, and everything still ties.
 - **Cash and headcount aren't checked** against anything. Compare cash with the bank.
 - **A company's file can tie perfectly and still be wrong.** This checks the reading, not the bookkeeping.
 - **We only tested made-up files.** We haven't run it on exports from any accounting product, so expect to adjust the settings.

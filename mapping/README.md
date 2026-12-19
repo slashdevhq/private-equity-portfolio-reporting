@@ -16,7 +16,7 @@ Two files decide how each company's numbers are read. The report uses nothing el
 5. **Leaving an account out needs a reason.** Use `left_out` and say why.
 6. **A company's own totals are checks.** They are never added up with the accounts.
 7. **Amounts are for one month only, not year to date.** Cash and headcount are at month end. The program can't tell the difference for sure, so you have to state it.
-8. **A `!` covers everything built from the same accounts.** If one of the company's totals differs, every number that uses those accounts gets a `!`, unless the company has a total for that number and it ties. A `?` means no total could check the number.
+8. **A `!` covers everything built from the same accounts.** If one of the company's totals differs, every number that uses those accounts gets a `!`, unless the company has a total for that number and it ties. A `?` means the file has no total for that number, so nothing confirms it. Operating costs need both a gross margin total and EBITDA. Cash and headcount are never checked.
 9. **Different currencies stay apart** unless you supply the rates.
 
 ## accounts.csv
@@ -65,7 +65,7 @@ Every setting is required. A missing or unknown one stops the report.
 |---|---|
 | `name` | The name to print |
 | `currency` | Three letters, like `USD`. One currency per company |
-| `units` | `1`, or `1000` if the file is in thousands, or `1000000`. Headcount is never multiplied |
+| `units` | `1`, or `1000` if the file is in thousands, or `1000000`. Headcount is never multiplied. Nothing in the report can tell you that this is wrong, so compare one month with a number you know |
 | `amounts` | `month` if every amount is for that month alone. `year_to_date` if they add up through the year. The report refuses `year_to_date` files, so ask for a monthly export |
 | `columns` | Which column holds what. See below |
 | `ignore_columns` | Columns you have looked at and don't need. Any other extra column is an error. They are listed in the report. One that looks like a currency stops the report if it holds more than one value, or another currency than the company's |

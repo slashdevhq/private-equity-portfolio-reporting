@@ -185,9 +185,13 @@ def read_mapping(db, path, companies):
 
 
 def check_ignored(column, values, currency):
-    """Stop if an ignored column says the amounts are in more than one currency, or in another one."""
-    codes = {value.upper() for value in values}
-    named = bool(re.search(r"curr|ccy|(^|[^a-z])cur([^a-z]|$)", column.lower()))
+    """Stop if an ignored column says the amounts are in more than one currency, or in another one.
+
+    "Current YTD" is not a currency column, so the name has to contain a whole word. Values with digits are amounts.
+    """
+    codes = {value.upper() for value in values if value and not re.search("[0-9]", value)}
+    words = re.sub("([a-z])([A-Z])", r"\1 \2", column).lower()
+    named = bool(re.search("(?<![a-z])(currency|curr|ccy|cur)(?![a-z])", words))
     if len(codes) > 1 and (named or codes <= CURRENCIES) or named and codes & CURRENCIES and codes != {currency}:
         raise ValueError(f"the ignored column {column!r} looks like a currency, with {', '.join(sorted(codes)[:5])}. "
                          f"This company is set to {currency}, and different currencies cannot be added together")
@@ -221,7 +225,7 @@ def read_company_file(db, path, shown, company, s, received, notes):
         raise DataError(f"{shown}: unexpected column(s): {safe(', '.join(others))}. "
                         "Use them, or list them in ignore_columns")
     for column in s["ignore_columns"]:
-        values = {row[column] for _, row in rows if row.get(column)}
+        values = {row[column] for _, row in rows if column in row}
         try:
             check_ignored(column, values, s["currency"])
         except ValueError as error:

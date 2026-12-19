@@ -150,7 +150,7 @@ class DemoTest(unittest.TestCase):
 
     def test_marks_follow_the_problem_into_the_total(self):
         self.assertEqual(self.report.total("USD", SEPTEMBER, "revenue")[1], {"!"})
-        self.assertEqual(self.report.total("USD", AUGUST, "gross_margin")[1], {"r"})
+        self.assertEqual(self.report.total("USD", AUGUST, "gross_margin")[1], {"?", "r"})
         self.assertEqual(self.report.total("USD", AUGUST, "revenue")[1], set())
 
 
@@ -218,8 +218,12 @@ class ChangedFilesTest(unittest.TestCase):
         self.year_to_date()
         self.assertEqual(self.cells("Demo Auto Parts", AUGUST)[0], "1,170,526")  # wrong, and it ties perfectly
         text = self.printed()
-        self.assertEqual(text.count("CHECK: Demo Auto Parts revenue rises every month"), 2)  # its table and the total
-        self.assertEqual(text.count("CHECK:"), 2)
+        warning = ("CHECK: Demo Auto Parts revenue is 2.0 times the month before in 2026-08, "
+                   "and rises every month from 2026-07 to 2026-09.")
+        self.assertEqual((text.count(warning), text.count("CHECK:")), (2, 2))  # under its own table and the USD total
+        text = self.printed("--rates", str(run.HERE / "rates.csv"), "--to", "USD")
+        self.assertEqual((text.count(warning), text.count("CHECK:")), (3, 3))
+        self.assertIn(warning, text.split("All companies in USD")[1].split("\n\n")[0])
         self.settings("demo-parts", amounts="year_to_date")
         self.refuses("demo-parts: the amounts are year to date")
 
@@ -230,9 +234,24 @@ class ChangedFilesTest(unittest.TestCase):
 
     def test_a_fresh_start_each_year_does_not_hide_year_to_date_files(self):
         report = self.report()
-        for values, warn in (([5, 6, 1, 2], True), ([5, 6, 4, 7], False), ([5], False), ([5, 5], False), ([9, 1], False)):
-            with mock.patch.object(report, "number", side_effect=values), mock.patch.object(report, "months", values):
-                self.assertEqual(report.income_only_grows("demo-hvac"), warn, values)
+        for values, clues in (([50, 60, 10, 12], ["rises"]), ([50, 60, 10, 20], ["2.0 times", "rises"]),
+                              ([50, 60, 40, 70], []), ([50, 60], []), ([50], []), ([50, 50, 50], []), ([90, 10], []),
+                              ([50, 90], ["1.8 times"]), ([50, 89], []), ([50, 90, 80], ["1.8 times"]),
+                              ([0, 50], []), ([-50, 50], []), ([50, None, 60, 70], ["rises"])):
+            with mock.patch.object(report, "number", side_effect=values), \
+                    mock.patch.object(report, "months", make_data.MONTHS[:len(values)]):
+                found = report.year_to_date_clues("demo-hvac")
+            self.assertEqual(len(found), len(clues), values)
+            self.assertTrue(all(clue in text for clue, text in zip(clues, found)), (values, found))
+
+    def test_the_readme_example_gives_no_false_warning(self):
+        self.assertNotIn("CHECK:", show("run.py", "--as-of", "2026-09-15"))
+
+    def test_a_month_sent_twice_under_two_dates_is_mentioned(self):
+        text = (self.data / "demo-hvac/2026-10-13_september.csv").read_text(encoding="utf-8")
+        (self.data / "demo-hvac/2026-11-12_october.csv").write_text(
+            text.replace("09/30/2026", "10/31/2026").replace("205,118.40", "205,118.41"), encoding="utf-8")
+        self.assertIn("Demo HVAC: 2026-09 and 2026-10 have exactly the same sales and costs", self.printed())
 
     def test_a_total_mapped_as_revenue_marks_revenue(self):
         self.edit(self.mapping / "accounts.csv", "Total income,,stated_revenue", "Total income,,revenue")
@@ -243,6 +262,7 @@ class ChangedFilesTest(unittest.TestCase):
 
     def test_a_wrong_cost_sign_marks_gross_margin_but_not_revenue_that_ties(self):
         self.edit(self.mapping / "accounts.csv", "Hosting,,cost_of_sales,yes", "Hosting,,cost_of_sales,no")
+        self.assertEqual(self.cells("Demo Foods", AUGUST)[3], "181,700")  # gross margin and EBITDA both checked
         self.assertEqual(self.cells("Demo Software", AUGUST)[:5], ["344,900", "337,500!", "97.9", "230,950!", "28,350!"])
         self.assertEqual(self.cells("All USD", AUGUST)[:2], ["2,497,335", "1,260,625!r"])
 
@@ -260,6 +280,15 @@ class ChangedFilesTest(unittest.TestCase):
         self.assertIn("Demo Software, 2026-08: the file has no ebitda total to check against", text)
         self.assertIn("57 totals looked at: 38 tie, 4 differ, 3 not checked because the month is incomplete, 12 not in", text)
         self.assertIn("no account is mapped to reported_ebitda", text)
+
+    def test_a_cost_in_the_wrong_group_leaves_a_question_mark(self):
+        self.assertEqual(self.cells("Demo Software", AUGUST)[:5], ["344,900", "259,300?", "75.2", "230,950?", "28,350"])
+        self.edit(self.mapping / "accounts.csv", "Support team,,cost_of_sales", "Support team,,operating_costs")
+        self.assertEqual(self.cells("Demo Software", AUGUST)[:5], ["344,900", "305,800?", "88.7", "277,450?", "28,350"])
+
+    def test_gross_margin_alone_does_not_check_revenue(self):
+        self.edit(self.mapping / "accounts.csv", "Sales total,stated_revenue,no,,,", "Sales total,left_out,no,,,A test")
+        self.assertEqual(self.cells("Demo Foods", AUGUST)[:5], ["810,150?", "312,850", "38.6", "181,700", "131,150"])
 
     def test_a_sold_company_leaves_after_its_last_month(self):
         self.settings("demo-hvac", last_month=SEPTEMBER)
@@ -281,11 +310,13 @@ class ChangedFilesTest(unittest.TestCase):
     def test_an_ignored_currency_column_stops_the_report(self):
         path = self.data / "demo-parts/2026-08-10_trial-balance.csv"
         original = path.read_text(encoding="utf-8")
-        head, ignore = "GL Code,Description,Branch", ["Branch", "Cur"]
+        head, ignore = "GL Code,Description,Branch", ["Branch", "Cur", "TxnCurrency", "Curr.", "Current Year", "Curr YTD"]
         self.settings("demo-parts", ignore_columns=ignore)
         for column, first, rest, stops in (("Branch", "EUR", "USD", True), ("Cur", "EUR", "USD", True),
                                            ("Cur", "EUR", "EUR", True), ("Cur", "euros", "dollars", True),
-                                           ("Cur", "USD", "USD", False), ("Branch", "NORTH", "SOUTH", False)):
+                                           ("Cur", "USD", "USD", False), ("Branch", "NORTH", "SOUTH", False),
+                                           ("TxnCurrency", "euro", "dollar", True), ("Curr.", "euros", "dollars", True),
+                                           ("Current Year", "open", "closed", False), ("Curr YTD", "10.5", "20", False)):
             with self.subTest(column=column, first=first, rest=rest):
                 text = original.replace(head, f"GL Code,Description,{column}").replace(",ALL,", f",{first},", 1)
                 path.write_text(text.replace(",ALL,", f",{rest},"), encoding="utf-8")
@@ -293,6 +324,20 @@ class ChangedFilesTest(unittest.TestCase):
                     self.refuses("looks like a currency")
                 else:
                     self.report()
+
+    def test_a_current_year_to_date_column_can_be_ignored(self):
+        self.settings("demo-software", ignore_columns=["Current YTD"])
+        for path in (self.data / "demo-software").iterdir():
+            self.edit(path, "YTD", "Current YTD")
+        self.assertIn("the column 'Current YTD' is ignored\n", self.printed())
+
+    def test_blank_rows_in_an_ignored_column_are_mentioned(self):
+        path = self.data / "demo-parts/2026-08-10_trial-balance.csv"
+        self.edit(path, ",ALL,", ",,")
+        self.assertIn("the column 'Branch' is ignored, always blank or 'ALL'", self.printed())
+        for path in (self.data / "demo-parts").iterdir():
+            path.write_text(path.read_text(encoding="utf-8").replace(",ALL,", ",,"), encoding="utf-8")
+        self.assertIn("the column 'Branch' is ignored, always blank\n", self.printed())
 
     def test_a_month_left_blank_in_the_newest_file_is_incomplete(self):
         path = self.data / "demo-software/2026-11-16_board-pack.csv"

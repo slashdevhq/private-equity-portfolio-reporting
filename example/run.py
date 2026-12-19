@@ -74,7 +74,8 @@ class Report:
             FROM placed p WHERE is_latest AND goes_to IS NULL ORDER BY company_id, month, line""")
         self.tie_results = [tie for c, m in sorted(self.arrived) for tie in self.check_ties(c, m)]
         self.marks = self.collect_marks()
-        self.only_grows = [c for c in self.companies if self.income_only_grows(c)]
+        self.clues = {company: self.year_to_date_clues(company) for company in self.companies}
+        self.same = [pair for company in self.companies for pair in self.same_figures(company)]
 
     def query(self, sql):
         return self.db.execute(sql).fetchall()
@@ -129,18 +130,21 @@ class Report:
         """A total that differs puts a ! on every number made from the same lines, not only on the total itself.
 
         A number is spared only if the company has a total for that very number, and it ties.
-        A number that no total could check gets a ?.
+        A number without a total of its own gets a ?, even if EBITDA ties: a cost in the wrong group leaves EBITDA right.
+        Operating costs are gross margin less EBITDA, so both of those have to be checked.
         """
         marks, checks = {}, {}
         for tie in self.tie_results:
             checks.setdefault((tie["company"], tie["month"]), []).append(tie)
         for (company, month), ties in checks.items():
             for name in ("revenue", "gross_margin", "operating_costs", "ebitda"):
-                done = {t["result"] for t in ties if set(NUMBERS[name]) & t["lines"]}
+                differs = any(t["result"] == "differs" and set(NUMBERS[name]) & t["lines"] for t in ties)
+                needed = {"gross_margin", "ebitda"} if name == "operating_costs" else {name}
+                checked = needed <= {t["own"] for t in ties if t["result"] in ("ties", "differs")}
                 spared = any(t["own"] == name and t["result"] == "ties" for t in ties)
-                if "differs" in done and not spared:
+                if differs and not spared:
                     marks[company, month, name] = {"!"}
-                elif not done & {"ties", "differs"}:
+                elif not checked:
                     marks[company, month, name] = {"?"}
         for change in self.changes:
             for name, lines in NUMBERS.items():
@@ -148,12 +152,32 @@ class Report:
                     marks.setdefault((change["company_id"], change["month"], name), set()).add("r")
         return marks
 
-    def income_only_grows(self, company):
-        """True if revenue rises every month, apart from a fresh start each year. Year to date files look like this."""
-        values = [self.number(company, month, "revenue") for month in self.months]
-        values = [value for value in values if value is not None]
-        steps = list(zip(values, values[1:]))
-        return any(new > old for old, new in steps) and all(new > old or new < old / 2 for old, new in steps)
+    def year_to_date_clues(self, company):
+        """Two signs of a year to date file: revenue jumps to about double, or it rises every month.
+
+        Two months are too few for the second sign. A fall to under half can be the start of a new year.
+        """
+        known = [(month, self.number(company, month, "revenue")) for month in self.months]
+        known = [(month, value) for month, value in known if value is not None]
+        steps = [(month, old, new) for (_, old), (month, new) in zip(known, known[1:])]
+        clues = [f"is {Decimal(new) / old:.1f} times the month before in {month}"
+                 for month, old, new in steps if 0 < old * 18 <= new * 10]
+        rises = [new > old for _, old, new in steps]
+        if rises.count(True) > 1 and all(up or new * 2 < old for up, (_, old, new) in zip(rises, steps)):
+            clues.append(f"rises every month from {known[0][0]} to {known[-1][0]}")
+        return clues
+
+    def same_figures(self, company):
+        """Pairs of months with exactly the same sales and costs, as when a file is sent twice under two dates."""
+        seen = {}
+        for month in self.months:
+            rows = [r for r in self.rows.get((company, month), [])
+                    if r["goes_to"] in ("revenue", "cost_of_sales", "operating_costs")]
+            figures = frozenset((r["account"], r["account_name"], r["value"]) for r in rows)
+            if any(r["value"] for r in rows):
+                if figures in seen:
+                    yield company, seen[figures], month
+                seen[figures] = month
 
     def group(self, currency, month):
         """The companies owned in this month, for one currency or for all of them (None)."""
@@ -214,14 +238,14 @@ def number_cells(values):
         value, marks = values[name]
         text = "incomplete" if value is None else people(value) if name == "headcount" else money(value)
         tail = "".join(sorted(marks)) if value is not None else ""
-        cells.append(text + tail.ljust(2))
+        cells.append(text + tail.ljust(3))
         if name == "gross_margin":
             revenue = values["revenue"][0]
             cells.append(f"{100 * value / revenue:.1f}" if value is not None and revenue and revenue > 0 else "-")
     return cells
 
 
-HEADER = ["Month"] + [t for name in NUMBERS for t in ([TITLES[name] + "  "] + (["GM %"] if name == "gross_margin" else []))]
+HEADER = ["Month"] + [t for name in NUMBERS for t in ([TITLES[name] + "   "] + (["GM %"] if name == "gross_margin" else []))]
 
 
 def company_table(report, company):
@@ -248,8 +272,8 @@ def total_table(report, currency, rates=None, to=None):
 
 
 def growth_warning(report, companies):
-    return "".join(f"\n  CHECK: {safe(report.companies[c]['name'])} revenue rises every month. "
-                   "Make sure its files are not year to date." for c in companies if c in report.only_grows)
+    return "".join(f"\n  CHECK: {safe(report.companies[c]['name'])} revenue {', and '.join(report.clues[c])}. "
+                   "Make sure its files are not year to date." for c in companies if report.clues[c])
 
 
 def account(row):
@@ -324,6 +348,10 @@ def problem_sections(report):
             lines.append(f"{name(company)}: {', '.join(odd)}")
     yield "Months that do not end on the last day", "These do not cover the same days as the other companies.", lines
 
+    lines = [f"{name(company)}: {first} and {second} have exactly the same sales and costs"
+             for company, first, second in report.same]
+    yield "Months with the same figures", "One month may have been sent twice, with two dates.", lines
+
     notes, lines, latest = report.notes, [], {}
     for (company, month), rows in sorted(report.rows.items()):
         latest.update({(company, account(row)): row for row in rows if row["goes_to"] == "left_out"})
@@ -331,7 +359,9 @@ def problem_sections(report):
         lines.append(f"{name(company)}: {shown}, {money(row['value'], 2)} in {row['month']}. "
                      f"Reason: {safe(row['reason'])}")
     for (company, column), values in notes["ignored"].items():
-        always = f", always {safe(next(iter(values)))!r}" if len(values) == 1 else ""
+        found = sorted(safe(value) for value in values if value)
+        always = f", always {found[0]!r}" if len(found) == 1 else ", always blank" if not found else ""
+        always = always.replace("always ", "always blank or ") if found and "" in values else always
         lines.append(f"{name(company)}: the column {safe(column)!r} is ignored{always}")
     yield "Left out on purpose", "Somebody decided this in the mapping. Check that you agree.", lines
 
@@ -347,6 +377,7 @@ def problem_sections(report):
     lines += [f"{shown}: not a CSV file in a company folder, not read" for shown in notes["skipped"]]
     lines += [f"{shown}: no amount in this row, skipped" for shown in notes["blank"]]
     lines.append("Every amount is read as one month only. A year to date file can tie perfectly and still be wrong")
+    lines.append("A wrong units or currency setting changes every amount of a company, and everything still ties")
     lines.append("Cash and headcount have no total to check against, for any company")
     lines.append("An account mapped to the wrong line only shows up here if it changes one of the totals")
     yield "Not checked or not used", f"{len(report.rows)} company months arrived.", lines
@@ -354,8 +385,8 @@ def problem_sections(report):
 
 def print_report(report, rates, to):
     print(f"As of {report.as_of}. EBITDA is the figure each company reports. It is not recalculated or adjusted.")
-    print("! = does not tie to the company's own totals.  ? = no total to check it against.  r = restated.")
-    print("incomplete = something is missing, see below.")
+    print("! = does not tie to the company's own totals.  ? = no total of its own to check it.  r = restated.")
+    print("incomplete = something is missing, see below.  Cash and headcount are never checked.")
     for company, s in report.companies.items():
         warning = growth_warning(report, [company])
         print(f"\n{safe(s['name'])} ({s['currency']})\n{company_table(report, company)}{warning}")
