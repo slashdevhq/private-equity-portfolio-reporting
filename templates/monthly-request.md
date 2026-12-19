@@ -12,6 +12,8 @@ Each month we need one file from you. Please keep the format the same every time
 WHAT TO SEND
 1. Your monthly accounts by account, with the account code, the account name
    and the amount. CSV is best. Please don't send a PDF or a screenshot.
+   Amounts for this month only, not year to date. Cash and headcount at
+   month end.
 2. Your own totals for revenue, gross margin and EBITDA in the same file.
    We use them to check that we read your file correctly.
 3. The month-end balance of every bank account.
@@ -49,10 +51,11 @@ Hi [name],
 
 [Month] is due on [date]. Same file and same folder as last time.
 
-Three quick questions:
-1. Any new, renamed or closed accounts?
-2. Did you change a month you already sent?
-3. Is anything in EBITDA that isn't in the accounts?
+Four quick questions:
+1. Are all amounts for this month only, not year to date?
+2. Any new, renamed or closed accounts?
+3. Did you change a month you already sent?
+4. Is anything in EBITDA that isn't in the accounts?
 
 Thanks, [name]
 ```

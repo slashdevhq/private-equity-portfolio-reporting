@@ -76,6 +76,14 @@ def expected():
             for company, files in NEWEST.items() for i in range(len(files))}
 
 
+def show(*argv):
+    """Run the program and return what it prints."""
+    out = io.StringIO()
+    with mock.patch.object(sys, "argv", list(argv)), contextlib.redirect_stdout(out):
+        run.main()
+    return out.getvalue()
+
+
 class DemoTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -146,6 +154,18 @@ class DemoTest(unittest.TestCase):
         self.assertEqual(self.report.total("USD", AUGUST, "revenue")[1], set())
 
 
+    def test_the_whole_report_is_printed_as_expected(self):
+        saved = (run.HERE / "expected_output.txt").read_text(encoding="utf-8")
+        self.assertEqual(show("run.py", "--rates", str(run.HERE / "rates.csv"), "--to", "USD"), saved)
+
+    def test_the_readme_shows_real_output(self):
+        output = show("run.py") + show("run.py", "--trace", "demo-hvac", AUGUST)
+        blocks = (run.HERE.parent / "README.md").read_text(encoding="utf-8").split("```text\n")[1:]
+        self.assertEqual(len(blocks), 2)
+        for block in blocks:
+            self.assertIn(block.split("```")[0], output)
+
+
 class ChangedFilesTest(unittest.TestCase):
     """Copy the demo, change one thing, and look at what the report says."""
 
@@ -171,15 +191,173 @@ class ChangedFilesTest(unittest.TestCase):
         path.write_text(json.dumps(settings), encoding="utf-8")
 
     def printed(self, *args):
-        out = io.StringIO()
-        argv = ["run.py", "--data", str(self.data), "--mapping", str(self.mapping), "--as-of", run.DEMO_DAY, *args]
-        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out):
-            run.main()
-        return out.getvalue()
+        return show("run.py", "--data", str(self.data), "--mapping", str(self.mapping), "--as-of", run.DEMO_DAY, *args)
+
+    def cells(self, title, month, *args):
+        """The printed row for one month, in the table under a title."""
+        block = self.printed(*args).split(f"\n{title}")[1].split("\n\n")[0]
+        return next(line.split()[1:] for line in block.splitlines() if line.startswith(f"  {month}"))
+
+    def year_to_date(self):
+        """Turn the Auto Parts files into year to date files: every amount except balances keeps adding up."""
+        so_far = {}
+        for path in sorted((self.data / "demo-parts").iterdir()):
+            rows = list(csv.reader(path.read_text(encoding="utf-8").splitlines()))
+            for row in rows[1:]:
+                if row[0][0] in "4567":
+                    so_far[row[0]] = so_far.get(row[0], 0) + Decimal(row[4] or 0) - Decimal(row[5] or 0)
+                    row[4:] = [str(max(so_far[row[0]], 0)), str(max(-so_far[row[0]], 0))]
+            with open(path, "w", newline="", encoding="utf-8") as f:
+                csv.writer(f).writerows(rows)
 
     def refuses(self, message):
         with self.assertRaisesRegex(DataError, message):
             self.report()
+
+    def test_year_to_date_files_are_refused_or_questioned(self):
+        self.year_to_date()
+        self.assertEqual(self.cells("Demo Auto Parts", AUGUST)[0], "1,170,526")  # wrong, and it ties perfectly
+        text = self.printed()
+        self.assertEqual(text.count("CHECK: Demo Auto Parts revenue rises every month"), 2)  # its table and the total
+        self.assertEqual(text.count("CHECK:"), 2)
+        self.settings("demo-parts", amounts="year_to_date")
+        self.refuses("demo-parts: the amounts are year to date")
+
+    def test_the_amounts_setting_is_required(self):
+        path = self.mapping / "companies.json"
+        self.edit(path, '    "amounts": "month",\n', "")
+        self.refuses("demo-hvac: missing or unknown setting: amounts")
+
+    def test_a_fresh_start_each_year_does_not_hide_year_to_date_files(self):
+        report = self.report()
+        for values, warn in (([5, 6, 1, 2], True), ([5, 6, 4, 7], False), ([5], False), ([5, 5], False), ([9, 1], False)):
+            with mock.patch.object(report, "number", side_effect=values), mock.patch.object(report, "months", values):
+                self.assertEqual(report.income_only_grows("demo-hvac"), warn, values)
+
+    def test_a_total_mapped_as_revenue_marks_revenue(self):
+        self.edit(self.mapping / "accounts.csv", "Total income,,stated_revenue", "Total income,,revenue")
+        for title, revenue in (("Demo Software", "689,800!"), ("All USD", "2,842,235!")):
+            row = self.cells(title, AUGUST)
+            self.assertEqual(row[0], revenue)
+            self.assertTrue(row[1].endswith(("!", "!r")) and "!" in row[3] and "!" in row[4], row)
+
+    def test_a_wrong_cost_sign_marks_gross_margin_but_not_revenue_that_ties(self):
+        self.edit(self.mapping / "accounts.csv", "Hosting,,cost_of_sales,yes", "Hosting,,cost_of_sales,no")
+        self.assertEqual(self.cells("Demo Software", AUGUST)[:5], ["344,900", "337,500!", "97.9", "230,950!", "28,350!"])
+        self.assertEqual(self.cells("All USD", AUGUST)[:2], ["2,497,335", "1,260,625!r"])
+
+    def test_a_total_mapped_as_revenue_is_marked_when_only_gross_margin_is_stated(self):
+        self.edit(self.mapping / "accounts.csv", "Sales total,stated_revenue", "Sales total,revenue")
+        self.assertEqual(self.cells("Demo Foods", AUGUST)[:2], ["1,620,300!", "1,123,000!"])
+        self.assertEqual(self.cells("All USD", AUGUST)[0], "3,307,485!")
+
+    def test_a_number_that_nothing_checks_is_marked(self):
+        path = self.mapping / "accounts.csv"
+        self.edit(path, "Total income,,stated_revenue,no,,,", "Total income,,revenue,no,,,")
+        self.edit(path, "EBITDA,,reported_ebitda,no,,,", "EBITDA,,left_out,no,,,A test")
+        self.assertEqual(self.cells("Demo Software", AUGUST)[:5], ["689,800?", "604,200?", "87.6", "230,950?", "incomplete"])
+        text = self.printed()
+        self.assertIn("Demo Software, 2026-08: the file has no ebitda total to check against", text)
+        self.assertIn("57 totals looked at: 38 tie, 4 differ, 3 not checked because the month is incomplete, 12 not in", text)
+        self.assertIn("no account is mapped to reported_ebitda", text)
+
+    def test_a_sold_company_leaves_after_its_last_month(self):
+        self.settings("demo-hvac", last_month=SEPTEMBER)
+        r = self.report()
+        self.assertEqual((r.status("demo-hvac", SEPTEMBER), r.status("demo-hvac", OCTOBER)), ("sent", "not owned"))
+        self.assertEqual(self.cells("All USD", OCTOBER)[-3:], ["2", "of", "3"])
+        self.assertIn("Demo HVAC: 16 amount(s) from before 2026-07 or after 2026-09 not used", self.printed())
+        (self.data / "demo-hvac/2026-11-12_october.csv").unlink()
+        self.assertNotIn("Demo HVAC, 2026-10: MISSING", self.printed())
+        self.settings("demo-hvac", last_month="2026-06")
+        self.refuses("last_month is not valid")
+
+    def test_left_out_accounts_and_ignored_columns_are_listed(self):
+        self.edit(self.mapping / "accounts.csv", "Reserve account,cash,no,,,", "Reserve account,left_out,no,,,Held for tax")
+        text = self.printed()
+        self.assertIn("Demo HVAC: 1010 Reserve account, 150,000.00 in 2026-10. Reason: Held for tax", text)
+        self.assertIn("Demo Auto Parts: the column 'Branch' is ignored, always 'ALL'", text)
+
+    def test_an_ignored_currency_column_stops_the_report(self):
+        path = self.data / "demo-parts/2026-08-10_trial-balance.csv"
+        original = path.read_text(encoding="utf-8")
+        head, ignore = "GL Code,Description,Branch", ["Branch", "Cur"]
+        self.settings("demo-parts", ignore_columns=ignore)
+        for column, first, rest, stops in (("Branch", "EUR", "USD", True), ("Cur", "EUR", "USD", True),
+                                           ("Cur", "EUR", "EUR", True), ("Cur", "euros", "dollars", True),
+                                           ("Cur", "USD", "USD", False), ("Branch", "NORTH", "SOUTH", False)):
+            with self.subTest(column=column, first=first, rest=rest):
+                text = original.replace(head, f"GL Code,Description,{column}").replace(",ALL,", f",{first},", 1)
+                path.write_text(text.replace(",ALL,", f",{rest},"), encoding="utf-8")
+                if stops:
+                    self.refuses("looks like a currency")
+                else:
+                    self.report()
+
+    def test_a_month_left_blank_in_the_newest_file_is_incomplete(self):
+        path = self.data / "demo-software/2026-11-16_board-pack.csv"
+        rows = list(csv.reader(path.read_text(encoding="utf-8").splitlines()))
+        for row in rows[1:]:
+            row[2] = ""
+        path.write_text("\n".join(",".join(row) for row in rows), encoding="utf-8")
+        self.assertEqual(self.cells("Demo Software", AUGUST)[0], "incomplete")
+        self.assertEqual(self.cells("All USD", AUGUST)[0], "incomplete")
+        self.assertEqual(self.cells("Demo Software", SEPTEMBER)[0], "362,900")
+        self.assertIn("6 not checked because the month is incomplete", self.printed())
+        with self.assertRaisesRegex(SystemExit, "leaves the month blank"):
+            self.printed("--trace", "demo-software", AUGUST)
+
+    def test_dates_without_amounts_also_leave_a_month_blank(self):
+        (self.data / "demo-hvac/2026-10-20_x.csv").write_text(
+            "Account No,Account,Period End,Amount\n4000,Service revenue,09/30/2026,\n", encoding="utf-8")
+        self.assertEqual(self.cells("Demo HVAC", SEPTEMBER)[0], "incomplete")
+
+    def test_a_blank_month_that_is_filled_in_later_arrives_when_the_amounts_do(self):
+        folder = self.data / "demo-hvac"
+        (folder / "2026-10-01_x.csv").write_text(
+            "Account No,Account,Period End,Amount\n4000,Service revenue,09/30/2026,\n", encoding="utf-8")
+        (folder / "2026-10-13_september.csv").rename(folder / "2026-10-20_september.csv")
+        r = self.report()
+        self.assertEqual(r.status("demo-hvac", SEPTEMBER), "late")
+        self.assertNotIn(SEPTEMBER, {c["month"] for c in r.changes if c["company_id"] == "demo-hvac"})
+
+    def test_an_account_missing_only_from_the_older_file_is_not_missing(self):
+        self.edit(self.data / "demo-hvac/2026-09-11_august.csv", "1010,Reserve account,08/31/2026,\"150,000.00\"\n", "")
+        self.assertEqual(self.cells("Demo HVAC", AUGUST)[5], "363,905r")
+
+    def test_months_that_were_never_filled_in_are_missing_not_blank(self):
+        path = self.data / "demo-software/2026-10-14_board-pack.csv"
+        (self.data / "demo-software/2026-11-16_board-pack.csv").unlink()
+        lines = path.read_text(encoding="utf-8").splitlines()
+        path.write_text("\n".join([lines[0] + ",Oct 2026,Dec 2026"] + [line + ",," for line in lines[1:]]), encoding="utf-8")
+        self.assertEqual(self.cells("Demo Software", OCTOBER), ["MISSING"])
+
+    def test_a_month_column_must_be_a_month(self):
+        self.edit(self.data / "demo-software/2026-11-16_board-pack.csv", "YTD", "Notes")
+        self.refuses("line 1: 'Notes' is not a date .*ignore_columns")
+
+    def test_two_periods_in_one_month_are_refused(self):
+        self.edit(self.data / "demo-foods/2026-10-15_period-9.csv", "3020,Food service sales,03-Oct-2026",
+                  "3020,Food service sales,26-Sep-2026")
+        self.refuses("two periods .* both fall in 2026-09")
+
+    def test_a_closed_account_is_not_expected_after_its_last_month(self):
+        self.edit(self.mapping / "accounts.csv", "Savings account,cash,no,,", f"Savings account,cash,no,,{AUGUST}")
+        self.assertEqual(self.cells("Demo Auto Parts", SEPTEMBER)[5], "88,230")
+
+    def test_gross_margin_percent_needs_positive_revenue(self):
+        self.assertEqual(self.cells("Demo HVAC", JULY)[2], "50.1")
+        self.edit(self.data / "demo-hvac/2026-08-14_july.csv", '"6,200.50"', '"900,000.00"')
+        self.assertEqual(self.cells("Demo HVAC", JULY)[2], "-")
+
+    def test_a_missing_rate_is_named_and_not_guessed(self):
+        path = Path(self.tmp.name) / "rates.csv"
+        path.write_text("month,currency,average_rate,month_end_rate\n2026-07,GBP,1.3,1.3\n", encoding="utf-8")
+        args = ("--rates", str(path), "--to", "USD")
+        self.assertIn("No GBP rate for 2026-08, so that total is incomplete.", self.printed(*args))
+        self.assertNotIn("No GBP rate for 2026-07", self.printed(*args))
+        self.assertEqual(self.cells("All companies in USD", AUGUST, *args)[:2], ["incomplete", "incomplete"])
+        self.assertEqual(self.cells("All companies in USD", JULY, *args)[0], "3,283,220r")
 
     def test_mapping_the_new_account_completes_the_month(self):
         with open(self.mapping / "accounts.csv", "a", encoding="utf-8") as f:
@@ -240,7 +418,7 @@ class ChangedFilesTest(unittest.TestCase):
         self.assertEqual(r.status("demo-software", AUGUST), "not owned")
         self.assertEqual(r.total("USD", JULY, "headcount")[0], (58 + 41 + 112) * 100)
         self.assertEqual(r.total("USD", SEPTEMBER, "headcount")[0], (57 + 43 + 36 + 115) * 100)
-        self.assertIn("from before 2026-09 left out", self.printed())
+        self.assertIn("from before 2026-09 not used", self.printed())
 
     def test_a_company_that_sent_nothing_is_missing_not_zero(self):
         shutil.rmtree(self.data / "demo-foods")
@@ -380,6 +558,11 @@ class SmallPartsTest(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             run.print_trace(report, "demo-hotels", SEPTEMBER)
         self.assertRegex(out.getvalue(), r"6 +GBP 000 +C200 Kitchen and bar costs +\(77\.4\) +-77,400\.00")
+        with contextlib.redirect_stdout(out):
+            run.print_trace(report, "demo-parts", SEPTEMBER)
+            run.print_trace(report, "demo-foods", OCTOBER)
+        self.assertIn("MISSING: 10020 Savings account has no amount in this file", out.getvalue())
+        self.assertEqual(out.getvalue().count("INCOMPLETE: an account is not mapped"), 6)
         for company, month in (("demo-parts", OCTOBER), ("nobody", JULY)):
             with self.assertRaises(DataError):
                 run.print_trace(report, company, month)

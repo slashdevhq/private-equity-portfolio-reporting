@@ -1,0 +1,138 @@
+Demo data. Every company and number is made up. These are not benchmarks.
+As of 2026-11-25. EBITDA is the figure each company reports. It is not recalculated or adjusted.
+! = does not tie to the company's own totals.  ? = no total to check it against.  r = restated.
+incomplete = something is missing, see below.
+
+Demo HVAC (USD)
+  Month    Revenue    Gross margin    GM %  Operating costs    EBITDA (reported)       Cash    Headcount
+  -------  ---------  --------------  ----  -----------------  -------------------  ---------  -----------
+  2026-07  694,500         348,000    50.1          123,950              224,050    334,220           58
+  2026-08  761,270         381,670r   50.1          130,890              250,780r   363,905           59
+  2026-09  670,300!        333,150!   49.7          122,375!             214,975!   355,118           57
+  2026-10  624,400         306,450    49.1          117,240              189,210    340,377           57
+
+Demo Auto Parts (USD)
+  Month    Revenue    Gross margin    GM %  Operating costs    EBITDA (reported)          Cash    Headcount
+  -------  ---------  --------------  ----  -----------------  -------------------  ------------  -----------
+  2026-07  589,510         227,760    38.6          135,520               92,240       336,410           41
+  2026-08  581,015         228,605    39.3          135,385               93,220       361,876           41
+  2026-09  616,825         242,685    39.3          137,611              105,074    incomplete           43
+  2026-10    MISSING
+
+Demo Software (USD)
+  Month    Revenue    Gross margin    GM %  Operating costs    EBITDA (reported)         Cash    Headcount
+  -------  ---------  --------------  ----  -----------------  -------------------  -----------  -----------
+  2026-07  328,500r        243,800r   74.2          225,100               18,700r   1,204,300           34
+  2026-08  344,900         259,300    75.2          230,950               28,350    1,229,850           34
+  2026-09  362,900         274,050    75.5          226,500               47,550    1,251,400           36
+  2026-10  362,250         271,950    75.1          233,350               38,600    1,287,600           36
+
+Demo Foods (USD)
+  Month       Revenue    Gross margin    GM %  Operating costs    EBITDA (reported)          Cash     Headcount
+  -------  ------------  --------------  ----  -----------------  -------------------  ------------  ------------
+  2026-07     815,700         312,900    38.4          182,500              130,400       402,150           112
+  2026-08     810,150         312,850    38.6          181,700              131,150       377,900           112
+  2026-09   1,006,700         386,750    38.4          215,200              171,550       431,600           115
+  2026-10  incomplete      incomplete       -       incomplete           incomplete    incomplete    incomplete
+
+Demo Hotels (GBP)
+  Month    Revenue    Gross margin    GM %  Operating costs    EBITDA (reported)       Cash    Headcount
+  -------  ---------  --------------  ----  -----------------  -------------------  ---------  -----------
+  2026-07  657,700         477,000    72.5          303,300              173,700    298,400         64.5
+  2026-08  696,300         505,300    72.6          308,200              197,100    341,700           66
+  2026-09  602,000         433,000    71.9          294,100!             150,900!   322,900         61.5
+  2026-10  548,300         391,300    71.4          290,600              100,700    287,500           58
+
+All GBP companies (1), simple sum
+  Month    Revenue    Gross margin    GM %  Operating costs    EBITDA (reported)       Cash    Headcount      Sent
+  -------  ---------  --------------  ----  -----------------  -------------------  ---------  -----------  ------
+  2026-07  657,700         477,000    72.5          303,300              173,700    298,400         64.5    1 of 1
+  2026-08  696,300         505,300    72.6          308,200              197,100    341,700           66    1 of 1
+  2026-09  602,000         433,000    71.9          294,100!             150,900!   322,900         61.5    1 of 1
+  2026-10  548,300         391,300    71.4          290,600              100,700    287,500           58    1 of 1
+
+All USD companies (4), simple sum
+  Month       Revenue    Gross margin    GM %  Operating costs    EBITDA (reported)          Cash     Headcount      Sent
+  -------  ------------  --------------  ----  -----------------  -------------------  ------------  ------------  ------
+  2026-07   2,428,210r      1,132,460r   46.6          667,070              465,390r    2,277,080           245    4 of 4
+  2026-08   2,497,335       1,182,425r   47.3          678,925              503,500r    2,333,531           246    4 of 4
+  2026-09   2,656,725!      1,236,635!   46.5          701,686!             539,149!   incomplete           251    4 of 4
+  2026-10  incomplete      incomplete       -       incomplete           incomplete    incomplete    incomplete    3 of 4
+
+All companies in USD, at the rates you gave, simple sum
+  Month       Revenue    Gross margin    GM %  Operating costs    EBITDA (reported)          Cash     Headcount      Sent
+  -------  ------------  --------------  ----  -----------------  -------------------  ------------  ------------  ------
+  2026-07   3,283,220r      1,752,560r   53.4        1,061,360              691,200r    2,667,984         309.5    5 of 5
+  2026-08   3,409,488       1,844,368r   54.1        1,082,667              761,701r    2,784,575           312    5 of 5
+  2026-09   3,451,365!      1,808,195!   52.4        1,089,898!             738,337!   incomplete         312.5    5 of 5
+  2026-10  incomplete      incomplete       -       incomplete           incomplete    incomplete    incomplete    4 of 5
+
+A simple sum does not remove sales between your own companies. It is not a set of consolidated accounts.
+
+1. Accounts nobody has mapped
+   The whole month stays incomplete until each one is in accounts.csv.
+  - Demo Foods, 2026-10: 6450 Overflow cold storage, USD -38,400.00 in their file
+      demo-foods/2026-11-11_period-10.csv line 15
+
+2. Missing and late months
+   Checked on 2026-11-25.
+  - Demo Auto Parts, 2026-10: MISSING. It was due 2026-11-15
+  - Demo Hotels, 2026-08: 10 day(s) late. Due 2026-09-20, arrived 2026-09-30
+
+3. Restated months
+   An old month changed after it was first sent. The report uses the newest file.
+  - Demo HVAC, 2026-08: 5100 Parts and equipment, 142,300.00 to 150,700.00 (change 8,400.00)
+      was demo-hvac/2026-09-11_august.csv line 7
+      now demo-hvac/2026-09-25_august-corrected.csv line 7
+  - Demo HVAC, 2026-08: 5999 Gross profit, 390,070.00 to 381,670.00 (change -8,400.00)
+      was demo-hvac/2026-09-11_august.csv line 8
+      now demo-hvac/2026-09-25_august-corrected.csv line 8
+  - Demo HVAC, 2026-08: 6999 EBITDA, 259,180.00 to 250,780.00 (change -8,400.00)
+      was demo-hvac/2026-09-11_august.csv line 13
+      now demo-hvac/2026-09-25_august-corrected.csv line 13
+  - Demo Software, 2026-07: EBITDA, 32,200.00 to 18,700.00 (change -13,500.00)
+      was demo-software/2026-09-15_board-pack.csv line 10
+      now demo-software/2026-10-14_board-pack.csv line 10
+  - Demo Software, 2026-07: Subscriptions, 318,000.00 to 304,500.00 (change -13,500.00)
+      was demo-software/2026-09-15_board-pack.csv line 2
+      now demo-software/2026-10-14_board-pack.csv line 2
+  - Demo Software, 2026-07: Total income, 342,000.00 to 328,500.00 (change -13,500.00)
+      was demo-software/2026-09-15_board-pack.csv line 4
+      now demo-software/2026-10-14_board-pack.csv line 4
+
+4. Totals that do not tie to the company's own file
+   57 totals looked at: 46 tie, 4 differ, 3 not checked because the month is incomplete, 4 not in the file.
+  - Demo Hotels, 2026-09: EBITDA. Their total 150,900.00, their accounts add up to 138,900.00, difference 12,000.00
+      demo-hotels/2026-10-19_accounts.csv line 11
+  - Demo HVAC, 2026-09: Revenue. Their total 674,500.00, their accounts add up to 670,300.00, difference 4,200.00
+      demo-hvac/2026-10-13_september.csv line 5
+  - Demo HVAC, 2026-09: Gross margin. Their total 337,350.00, their accounts add up to 333,150.00, difference 4,200.00
+      demo-hvac/2026-10-13_september.csv line 8
+  - Demo HVAC, 2026-09: EBITDA. Their total 214,975.00, their accounts add up to 210,775.00, difference 4,200.00
+      demo-hvac/2026-10-13_september.csv line 13
+
+5. Mapped accounts with no amount
+   The numbers that need them stay incomplete. A zero has to be sent as 0.
+  - Demo Auto Parts, 2026-09: 10020 Savings account has no amount in demo-parts/2026-10-09_trial-balance.csv
+
+6. Months that do not end on the last day
+   These do not cover the same days as the other companies.
+  - Demo Auto Parts: 2026-07 ended 2026-07-25, 2026-08 ended 2026-08-25, 2026-09 ended 2026-09-25
+  - Demo Foods: 2026-07 ended 2026-08-01, 2026-08 ended 2026-08-29, 2026-09 ended 2026-10-03
+
+7. Left out on purpose
+   Somebody decided this in the mapping. Check that you agree.
+  - Demo HVAC: 7000 Depreciation, 14,200.00 in 2026-10. Reason: Below EBITDA
+  - Demo Auto Parts: 70010 Loan interest, 5,400.00 in 2026-09. Reason: Below EBITDA
+  - Demo Auto Parts: the column 'Branch' is ignored, always 'ALL'
+  - Demo Software: the column 'YTD' is ignored
+
+8. Not checked or not used
+   19 company months arrived.
+  - Demo Software, 2026-07: the file has no gross margin total to check against
+  - Demo Software, 2026-08: the file has no gross margin total to check against
+  - Demo Software, 2026-09: the file has no gross margin total to check against
+  - Demo Software, 2026-10: the file has no gross margin total to check against
+  - Every amount is read as one month only. A year to date file can tie perfectly and still be wrong
+  - Cash and headcount have no total to check against, for any company
+  - An account mapped to the wrong line only shows up here if it changes one of the totals

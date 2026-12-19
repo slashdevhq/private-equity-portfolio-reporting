@@ -18,6 +18,7 @@ Open an issue with:
 2. It must never guess. If something is unclear, stop or show the number as incomplete.
 3. It must never change a company's files. A test checks this.
 4. If you change the demo data, edit `example/make_data.py`, make the files in a new folder, replace `example/data/` with them, and update the numbers in the README.
+   If the printed report changes on purpose, save it again: `python3 example/run.py --rates example/rates.csv --to USD > example/expected_output.txt`. Read the difference first.
 5. Run the tests before you open a pull request:
 
 ```bash

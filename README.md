@@ -46,7 +46,7 @@ All USD companies (4), simple sum
   2026-10  incomplete      incomplete       -       incomplete           incomplete    incomplete    incomplete    3 of 4
 ```
 
-`r` means an old month was restated. `!` means the accounts don't add up to the company's own total. `incomplete` means something is missing, so there is no total to trust yet. October says `incomplete` because one company hasn't sent it and another has a new account.
+`r` means an old month was restated. `!` means the number uses accounts that don't add up to one of the company's own totals. `?` means there was no total to check it against. `incomplete` means something is missing, so there is no total to trust yet. October says `incomplete` because one company hasn't sent it and another has a new account.
 
 <img src="assets/status-board.jpg" alt="Made-up demo data: five companies and four months. Of 20 company months, 12 are clean. Two were restated, two have totals that do not tie, one arrived late, one is missing a bank account, one has an unmapped account and one never arrived" width="100%">
 
@@ -63,7 +63,7 @@ All USD companies (4), simple sum
 | **A total that doesn't tie** | Demo HVAC's September revenue total is $4,200 more than its accounts. Demo Hotels reports £12,000 more EBITDA than its accounts show |
 | **A bank account that disappeared** | Demo Auto Parts left its savings account out of September, so its cash says `incomplete` |
 
-It also lists months that end on different days, and anything it skipped or couldn't check.
+It also lists months that end on different days, accounts and columns somebody chose to leave out, and anything it skipped or couldn't check.
 
 ### Trace any number
 
@@ -146,16 +146,17 @@ The rates in that file are made up. Ask your accountant which ones to use.
 
 ## Use your own files
 
-1. Make a folder for each company, and put its CSV exports inside. Start each file name with the day it arrived, like `2026-08-14_july.csv`.
-2. Copy [`mapping/`](mapping) and describe each company in `companies.json`.
-3. Map the accounts in `accounts.csv`. Leave out any you're unsure about. The report will list them.
-4. Run it:
+1. Ask each company for **amounts for this month only, not year to date**, with cash and headcount at month end. A year to date file adds up perfectly and still gives the wrong answer.
+2. Make a folder for each company, and put its CSV exports inside. Start each file name with the day it arrived, like `2026-08-14_july.csv`.
+3. Copy [`mapping/`](mapping) and describe each company in `companies.json`.
+4. Map the accounts in `accounts.csv`. Leave out any you're unsure about. The report will list them.
+5. Run it:
 
 ```bash
 python3 example/run.py --data path/to/files --mapping path/to/your/mapping
 ```
 
-The program only reads. It never changes your files and it saves nothing. If a file is unclear, it stops and tells you the file and line. That includes a date in the wrong format, an extra column, or the same account twice.
+The program only reads. It never changes your files and it saves nothing. If a file is unclear, it stops and tells you the file and line. That includes a date in the wrong format, an extra column, the same account twice, or a currency column with more than one currency.
 
 **Before you trust it,** compare one month per company with a report that company already uses. Keep real files out of GitHub. This repo ignores new CSV and Excel files to help prevent accidents.
 
@@ -238,12 +239,14 @@ Show it. A month marked as missing in front of everyone works better than anothe
 
 ## How we tested this
 
-- **31 automated tests pass** on Python 3.10, 3.12 and 3.14. They work out every demo number a second time, straight from the files, and compare.
-- **We broke the code on purpose in 29 ways,** such as ignoring an unmapped account or using the oldest file. The tests noticed every one.
+- **53 automated tests pass** on Python 3.10, 3.12 and 3.14. They work out every demo number a second time in plain Python, straight from the files. They also compare the whole printed demo report, marks and messages included, with a [saved copy](example/expected_output.txt).
+- **We broke the code on purpose in 69 ways,** such as printing 0 instead of `incomplete`, dropping a mark or using the oldest file. The tests noticed every one. That covers the breaks we tried, not every possible mistake.
+- **An independent review** of the first version found year to date files and misplaced `!` marks. Both are fixed and tested.
 - **We fed it bad files:** wrong dates, currency signs, missing quotes, repeated accounts, the wrong text encoding and hidden control characters.
 
 **What it can't tell you:**
 
+- **Year to date files may slip through.** You state in the settings that amounts are for one month, and it refuses a company set to year to date. If the setting is wrong, every total still ties. The only clue is a warning when revenue rises every month, and it needs at least two months. A company that is simply growing gets the same warning.
 - **An account mapped to the wrong line** is only caught if it changes one of the company's own totals. Swap two operating costs and nothing shows.
 - **Cash and headcount aren't checked** against anything. Compare cash with the bank.
 - **A company's file can tie perfectly and still be wrong.** This checks the reading, not the bookkeeping.

@@ -15,7 +15,9 @@ Two files decide how each company's numbers are read. The report uses nothing el
 4. **A mapped account must have an amount every month.** A zero has to be sent as `0`. If the row is gone or blank, the numbers that need it say `incomplete`. If an account is closed, fill in its `last_month`.
 5. **Leaving an account out needs a reason.** Use `left_out` and say why.
 6. **A company's own totals are checks.** They are never added up with the accounts.
-7. **Different currencies stay apart** unless you supply the rates.
+7. **Amounts are for one month only, not year to date.** Cash and headcount are at month end. The program can't tell the difference for sure, so you have to state it.
+8. **A `!` covers everything built from the same accounts.** If one of the company's totals differs, every number that uses those accounts gets a `!`, unless the company has a total for that number and it ties. A `?` means no total could check the number.
+9. **Different currencies stay apart** unless you supply the rates.
 
 ## accounts.csv
 
@@ -64,16 +66,20 @@ Every setting is required. A missing or unknown one stops the report.
 | `name` | The name to print |
 | `currency` | Three letters, like `USD`. One currency per company |
 | `units` | `1`, or `1000` if the file is in thousands, or `1000000`. Headcount is never multiplied |
+| `amounts` | `month` if every amount is for that month alone. `year_to_date` if they add up through the year. The report refuses `year_to_date` files, so ask for a monthly export |
 | `columns` | Which column holds what. See below |
-| `ignore_columns` | Columns you have looked at and don't need. Any other extra column is an error |
+| `ignore_columns` | Columns you have looked at and don't need. Any other extra column is an error. They are listed in the report. One that looks like a currency stops the report if it holds more than one value, or another currency than the company's |
 | `delimiter` | What separates the columns: `,` `;` `\|` or a tab (`\t`) |
 | `skip_lines` | Title lines above the column names |
 | `date_format` | `%m/%d/%Y` is 07/31/2026, `%d/%m/%Y` is 31/07/2026, `%b %Y` is Jul 2026 |
 | `decimal` | `.` for 1,234.50 or `,` for 1.234,50 |
 | `month_end` | `calendar` if every month ends on its last day. `nearest` for other closing days: a date up to 10 days from a month end counts as that month |
 | `first_month` | The first month you expect from this company |
+| `last_month` | The last month you expect, if the company was sold. Otherwise `""` |
 | `due_days` | Days after the calendar month ends that the file is due |
 | `tie_within` | A difference you accept as rounding, in whole units of the currency. `0` shows every cent |
+
+**How to spot a year to date file:** costs that never change, such as rent, go up by the same amount every month. If a file has both, use the monthly columns and put the year to date column in `ignore_columns`.
 
 **Three kinds of file work:**
 
@@ -97,7 +103,7 @@ my_files/
     2026-09-25_august-corrected.csv
 ```
 
-That date decides what was late, what was restated and which version is newest. Never overwrite an old file. A newer file replaces the **whole** month, so a correction has to include every account.
+That date decides what was late, what was restated and which version is newest. Never overwrite an old file. A newer file replaces the **whole** month, so a correction has to include every account. If the newest file lists a month and leaves it blank, that month says `incomplete`. The older numbers don't stay.
 
 ## Exchange rates
 

@@ -12,7 +12,8 @@ One sheet for the whole portfolio. Fill in the last column for **each company**,
 | **Operating costs** | Other running costs above EBITDA | Is owner pay in it? Our own fees? One-off costs? | |
 | **EBITDA as reported** | The company's own figure, unchanged | Is it adjusted? Which items are added back? Who agreed to them? | |
 | **Cash** | Month-end bank balances | Which accounts? Is restricted cash in it? Are card payments still on their way counted? | |
-| **Headcount** | People, as the company counts them | Heads or full-time equivalents? Contractors? Month end or average? | |
+| **Headcount** | People, as the company counts them | Heads or full-time equivalents? Contractors? Month end or average? We ask for month end. | |
+| **Amounts** | Amounts for this month only, not year to date. Cash and headcount at month end | Does their export show the month, the year to date, or both? | |
 | **Month** | The month the period is counted in | Calendar month, or a 4 or 5 week period? | |
 
 ## EBITDA adjustments

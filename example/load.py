@@ -11,10 +11,18 @@ from calendar import monthrange
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-SETTINGS = {"name", "currency", "units", "columns", "ignore_columns", "delimiter", "skip_lines", "date_format",
-            "decimal", "month_end", "first_month", "due_days", "tie_within"}
+SETTINGS = {"name", "currency", "units", "amounts", "columns", "ignore_columns", "delimiter", "skip_lines",
+            "date_format", "decimal", "month_end", "first_month", "last_month", "due_days", "tie_within"}
 COLUMN_SETS = [{"account", "date", "amount"}, {"account", "date", "debit", "credit"}, {"account", "months_across"}]
 MAPPING_COLUMNS = ["company_id", "account", "account_name", "goes_to", "flip", "first_month", "last_month", "reason"]
+# Used only to notice a currency column that somebody chose to ignore.
+CURRENCIES = set("""
+    AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF
+    CLP CNH CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL
+    HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL
+    MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON
+    RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX
+    USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWG $ \u20ac \u00a3 \u00a5""".split())
 
 
 class DataError(Exception):
@@ -125,6 +133,9 @@ def read_settings(path):
         for key, good in check_settings(s).items():
             if not good:
                 raise DataError(f"{where}: {key} is not valid: {safe(s[key])!r}")
+        if s["amounts"] == "year_to_date":
+            raise DataError(f"{where}: the amounts are year to date. This report needs the amounts for one month only, "
+                            "and it does not work them out. Ask the company for a monthly export")
     return companies
 
 
@@ -138,6 +149,7 @@ def check_settings(s):
         "name": text["name"].strip(),
         "currency": re.fullmatch("[A-Z]{3}", text["currency"]),
         "units": whole("units", 1000000) and s["units"] in (1, 1000, 1000000),
+        "amounts": text["amounts"] in ("month", "year_to_date"),
         "columns": set(columns) - {"account_name"} in COLUMN_SETS and columns.get("months_across", True) is True
                    and all(isinstance(name, str) for name in names) and len(set(names)) == len(names),
         "ignore_columns": isinstance(s["ignore_columns"], list)
@@ -148,6 +160,8 @@ def check_settings(s):
         "decimal": text["decimal"] in (".", ",") and text["decimal"],
         "month_end": text["month_end"] in ("calendar", "nearest"),
         "first_month": is_month(text["first_month"]),
+        "last_month": s["last_month"] == ""
+                      or is_month(text["last_month"]) and text["last_month"] >= text["first_month"],
         "due_days": whole("due_days", 365),
         "tie_within": whole("tie_within", 10**9),
     }
@@ -168,6 +182,15 @@ def read_mapping(db, path, companies):
             db.execute("INSERT INTO mapping VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [row[c] for c in MAPPING_COLUMNS])
         except sqlite3.IntegrityError as error:
             raise DataError(f"{where}: {safe(error)}") from None
+
+
+def check_ignored(column, values, currency):
+    """Stop if an ignored column says the amounts are in more than one currency, or in another one."""
+    codes = {value.upper() for value in values}
+    named = bool(re.search(r"curr|ccy|(^|[^a-z])cur([^a-z]|$)", column.lower()))
+    if len(codes) > 1 and (named or codes <= CURRENCIES) or named and codes & CURRENCIES and codes != {currency}:
+        raise ValueError(f"the ignored column {column!r} looks like a currency, with {', '.join(sorted(codes)[:5])}. "
+                         f"This company is set to {currency}, and different currencies cannot be added together")
 
 
 def find_amounts(row, columns, month_columns, decimal):
@@ -197,15 +220,31 @@ def read_company_file(db, path, shown, company, s, received, notes):
     if others and "months_across" not in columns:
         raise DataError(f"{shown}: unexpected column(s): {safe(', '.join(others))}. "
                         "Use them, or list them in ignore_columns")
+    for column in s["ignore_columns"]:
+        values = {row[column] for _, row in rows if row.get(column)}
+        try:
+            check_ignored(column, values, s["currency"])
+        except ValueError as error:
+            raise DataError(f"{shown}: {safe(error)}") from None
+        if column in header:
+            notes["ignored"].setdefault((company, column), set()).update(values)
     file_id = db.execute("INSERT INTO files (company_id, path, received) VALUES (?, ?, ?)",
                          (company, shown, received)).lastrowid
-    ends = {}
+    ends, blank = {}, set()
+    if "months_across" in columns:
+        try:
+            blank = {parse_month(column, s) for column in others}
+        except ValueError as error:
+            raise DataError(f"{shown} line {s['skip_lines'] + 1}: {safe(error)}. "
+                            "If this column is not a month, list it in ignore_columns") from None
     for line, row in rows:
         try:
             found = find_amounts(row, columns, others, s["decimal"])
             account, name = row[columns["account"]], row.get(columns.get("account_name"), "")
             if not found:
                 notes["blank"].append(f"{shown} line {line}: {safe(f'{account} {name}'.strip())}")
+                if "date" in columns and row[columns["date"]] and account:
+                    blank.add(parse_month(row[columns["date"]], s))
             for date_text, raw, column, value in found:
                 if not account:
                     raise ValueError("there is an amount but no account")
@@ -214,8 +253,8 @@ def read_company_file(db, path, shown, company, s, received, notes):
                     raise ValueError(f"the period ends {end}, after the file arrived on {received}")
                 if ends.setdefault(month, end) != end:
                     raise ValueError(f"two periods ({ends[month]} and {end}) both fall in {month}")
-                if month < s["first_month"]:
-                    notes["early"][company] = notes["early"].get(company, 0) + 1
+                if month < s["first_month"] or s["last_month"] and month > s["last_month"]:
+                    notes["not_owned"][company] = notes["not_owned"].get(company, 0) + 1
                     continue
                 try:
                     db.execute("INSERT INTO amounts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -224,6 +263,8 @@ def read_company_file(db, path, shown, company, s, received, notes):
                     raise ValueError(f"account {account!r} appears twice for {month}") from None
         except ValueError as error:
             raise DataError(f"{shown} line {line}: {safe(error)}") from None
+    db.executemany("INSERT INTO blank_months VALUES (?, ?)",
+                   [(file_id, month) for month in {month for month, _ in blank} - set(ends)])
 
 
 def received_date(path, shown):
@@ -269,7 +310,7 @@ def load(data, mapping, as_of):
     if not data.is_dir():
         raise DataError(f"Not a folder: {safe(data)}")
     companies = read_settings(mapping / "companies.json")
-    notes = {"blank": [], "early": {}, "skipped": [], "after": []}
+    notes = {"blank": [], "not_owned": {}, "ignored": {}, "skipped": [], "after": []}
     db = sqlite3.connect(":memory:")
     try:
         db.row_factory = sqlite3.Row

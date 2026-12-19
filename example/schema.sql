@@ -41,12 +41,24 @@ CREATE TABLE amounts (
     PRIMARY KEY (file_id, month, account, account_name)
 );
 
+-- Months a file lists but leaves blank.
+CREATE TABLE blank_months (
+    file_id INTEGER NOT NULL REFERENCES files,
+    month   TEXT NOT NULL,
+    PRIMARY KEY (file_id, month)
+);
+
 -- Each time a company sent a month. The newest file replaces the whole month.
+-- A blank month counts too if an earlier file had amounts for it, so old numbers never stay by accident.
 CREATE VIEW versions AS
 SELECT company_id, month, file_id, received,
        ROW_NUMBER() OVER (PARTITION BY company_id, month ORDER BY received) AS version,
        ROW_NUMBER() OVER (PARTITION BY company_id, month ORDER BY received DESC) = 1 AS is_latest
-FROM (SELECT DISTINCT f.company_id, a.month, f.file_id, f.received FROM amounts a JOIN files f USING (file_id));
+FROM (SELECT f.company_id, a.month, f.file_id, f.received FROM amounts a JOIN files f USING (file_id)
+      UNION
+      SELECT f.company_id, b.month, f.file_id, f.received FROM blank_months b JOIN files f USING (file_id)
+      WHERE EXISTS (SELECT 1 FROM amounts a JOIN files older USING (file_id)
+                    WHERE older.company_id = f.company_id AND a.month = b.month AND older.received < f.received));
 
 -- Every amount with its place in the report. goes_to is empty when nobody has mapped the account.
 CREATE VIEW placed AS

@@ -3,6 +3,7 @@
     "name": "Demo HVAC",
     "currency": "USD",
     "units": 1,
+    "amounts": "month",
     "columns": {"account": "Account No", "account_name": "Account", "date": "Period End", "amount": "Amount"},
     "ignore_columns": [],
     "delimiter": ",",
@@ -11,6 +12,7 @@
     "decimal": ".",
     "month_end": "calendar",
     "first_month": "2026-07",
+    "last_month": "",
     "due_days": 15,
     "tie_within": 0
   },
@@ -18,6 +20,7 @@
     "name": "Demo Auto Parts",
     "currency": "USD",
     "units": 1,
+    "amounts": "month",
     "columns": {"account": "GL Code", "account_name": "Description", "date": "Period", "debit": "Debit", "credit": "Credit"},
     "ignore_columns": ["Branch"],
     "delimiter": ",",
@@ -26,6 +29,7 @@
     "decimal": ".",
     "month_end": "nearest",
     "first_month": "2026-07",
+    "last_month": "",
     "due_days": 15,
     "tie_within": 0
   },
@@ -33,6 +37,7 @@
     "name": "Demo Software",
     "currency": "USD",
     "units": 1,
+    "amounts": "month",
     "columns": {"account": "Line", "months_across": true},
     "ignore_columns": ["YTD"],
     "delimiter": ",",
@@ -41,6 +46,7 @@
     "decimal": ".",
     "month_end": "calendar",
     "first_month": "2026-07",
+    "last_month": "",
     "due_days": 20,
     "tie_within": 0
   },
@@ -48,6 +54,7 @@
     "name": "Demo Foods",
     "currency": "USD",
     "units": 1,
+    "amounts": "month",
     "columns": {"account": "Acct", "account_name": "Name", "date": "Week Ending", "amount": "Net"},
     "ignore_columns": [],
     "delimiter": ",",
@@ -56,6 +63,7 @@
     "decimal": ".",
     "month_end": "nearest",
     "first_month": "2026-07",
+    "last_month": "",
     "due_days": 15,
     "tie_within": 0
   },
@@ -63,6 +71,7 @@
     "name": "Demo Hotels",
     "currency": "GBP",
     "units": 1000,
+    "amounts": "month",
     "columns": {"account": "Code", "account_name": "Nominal", "date": "Month End", "amount": "GBP 000"},
     "ignore_columns": [],
     "delimiter": ";",
@@ -71,6 +80,7 @@
     "decimal": ".",
     "month_end": "calendar",
     "first_month": "2026-07",
+    "last_month": "",
     "due_days": 20,
     "tie_within": 0
   }

@@ -30,12 +30,11 @@ NUMBERS = {
 }
 TITLES = {"revenue": "Revenue", "gross_margin": "Gross margin", "operating_costs": "Operating costs",
           "ebitda": "EBITDA (reported)", "cash": "Cash", "headcount": "Headcount"}
-# The company's own totals: how to rebuild each one from its accounts, and which numbers to mark if they differ.
+# The company's own totals: the number each one is for, and how to rebuild it from the accounts.
 TIES = {
-    "stated_revenue": ("Revenue", {"revenue": 1}, ["revenue", "gross_margin"]),
-    "stated_gross_margin": ("Gross margin", {"revenue": 1, "cost_of_sales": -1}, ["gross_margin"]),
-    "reported_ebitda": ("EBITDA", {"revenue": 1, "cost_of_sales": -1, "operating_costs": -1},
-                        ["operating_costs", "ebitda"]),
+    "stated_revenue": ("revenue", {"revenue": 1}),
+    "stated_gross_margin": ("gross_margin", {"revenue": 1, "cost_of_sales": -1}),
+    "reported_ebitda": ("ebitda", {"revenue": 1, "cost_of_sales": -1, "operating_costs": -1}),
 }
 
 
@@ -73,14 +72,16 @@ class Report:
                                      || ' to ' || COALESCE(NULLIF(m.last_month, ''), 'now') || ')' ELSE '' END, ', ')
                          FROM mapping m WHERE m.company_id = p.company_id AND m.account = p.account) AS mapped_as
             FROM placed p WHERE is_latest AND goes_to IS NULL ORDER BY company_id, month, line""")
-        self.tie_results = [tie for c, m in sorted(self.rows) for tie in self.check_ties(c, m)]
+        self.tie_results = [tie for c, m in sorted(self.arrived) for tie in self.check_ties(c, m)]
         self.marks = self.collect_marks()
+        self.only_grows = [c for c in self.companies if self.income_only_grows(c)]
 
     def query(self, sql):
         return self.db.execute(sql).fetchall()
 
     def owned(self, company, month):
-        return self.companies[company]["first_month"] <= month
+        s = self.companies[company]
+        return s["first_month"] <= month and (not s["last_month"] or month <= s["last_month"])
 
     def due(self, company, month):
         return (last_day(month) + timedelta(days=self.companies[company]["due_days"])).isoformat()
@@ -109,12 +110,13 @@ class Report:
 
     def check_ties(self, company, month):
         """Compare the company's own totals with the accounts in the same file."""
-        for line, (title, parts, marks) in TIES.items():
+        rows = self.rows.get((company, month), [])
+        for line, (own, parts) in TIES.items():
             stated, ours = self.add_up(company, month, {line: 1}), self.add_up(company, month, parts)
-            given = any(row["goes_to"] == line for row in self.rows[company, month])
-            result = {"company": company, "month": month, "title": title, "stated": stated, "ours": ours,
-                      "marks": marks, "row": next((r for r in self.rows[company, month] if r["goes_to"] == line), None)}
-            if not given:
+            row = next((r for r in rows if r["goes_to"] == line), None)
+            result = {"company": company, "month": month, "own": own, "title": TITLES[own].split(" (")[0],
+                      "stated": stated, "ours": ours, "lines": {line, *parts}, "row": row}
+            if rows and not row:
                 result["result"] = "no total"
             elif stated is None or ours is None:
                 result["result"] = "incomplete"
@@ -124,16 +126,34 @@ class Report:
             yield result
 
     def collect_marks(self):
-        marks = {}
+        """A total that differs puts a ! on every number made from the same lines, not only on the total itself.
+
+        A number is spared only if the company has a total for that very number, and it ties.
+        A number that no total could check gets a ?.
+        """
+        marks, checks = {}, {}
         for tie in self.tie_results:
-            if tie["result"] == "differs":
-                for name in tie["marks"]:
-                    marks.setdefault((tie["company"], tie["month"], name), set()).add("!")
+            checks.setdefault((tie["company"], tie["month"]), []).append(tie)
+        for (company, month), ties in checks.items():
+            for name in ("revenue", "gross_margin", "operating_costs", "ebitda"):
+                done = {t["result"] for t in ties if set(NUMBERS[name]) & t["lines"]}
+                spared = any(t["own"] == name and t["result"] == "ties" for t in ties)
+                if "differs" in done and not spared:
+                    marks[company, month, name] = {"!"}
+                elif not done & {"ties", "differs"}:
+                    marks[company, month, name] = {"?"}
         for change in self.changes:
             for name, lines in NUMBERS.items():
                 if change["goes_to"] in lines:
                     marks.setdefault((change["company_id"], change["month"], name), set()).add("r")
         return marks
+
+    def income_only_grows(self, company):
+        """True if revenue rises every month, apart from a fresh start each year. Year to date files look like this."""
+        values = [self.number(company, month, "revenue") for month in self.months]
+        values = [value for value in values if value is not None]
+        steps = list(zip(values, values[1:]))
+        return any(new > old for old, new in steps) and all(new > old or new < old / 2 for old, new in steps)
 
     def group(self, currency, month):
         """The companies owned in this month, for one currency or for all of them (None)."""
@@ -227,6 +247,11 @@ def total_table(report, currency, rates=None, to=None):
     return table(HEADER + ["Sent"], rows)
 
 
+def growth_warning(report, companies):
+    return "".join(f"\n  CHECK: {safe(report.companies[c]['name'])} revenue rises every month. "
+                   "Make sure its files are not year to date." for c in companies if c in report.only_grows)
+
+
 def account(row):
     return safe(f"{row['account']} {row['account_name']}".strip())
 
@@ -299,16 +324,29 @@ def problem_sections(report):
             lines.append(f"{name(company)}: {', '.join(odd)}")
     yield "Months that do not end on the last day", "These do not cover the same days as the other companies.", lines
 
-    notes = report.notes
+    notes, lines, latest = report.notes, [], {}
+    for (company, month), rows in sorted(report.rows.items()):
+        latest.update({(company, account(row)): row for row in rows if row["goes_to"] == "left_out"})
+    for (company, shown), row in latest.items():
+        lines.append(f"{name(company)}: {shown}, {money(row['value'], 2)} in {row['month']}. "
+                     f"Reason: {safe(row['reason'])}")
+    for (company, column), values in notes["ignored"].items():
+        always = f", always {safe(next(iter(values)))!r}" if len(values) == 1 else ""
+        lines.append(f"{name(company)}: the column {safe(column)!r} is ignored{always}")
+    yield "Left out on purpose", "Somebody decided this in the mapping. Check that you agree.", lines
+
     lines = [f"{name(t['company'])}, {t['month']}: the file has no {t['title'].lower()} total to check against"
              for t in ties if t["result"] == "no total"]
     lines += [f"{name(company)}: differences up to {s['tie_within']:,} in its totals are accepted as rounding"
               for company, s in report.companies.items() if s["tie_within"]]
-    lines += [f"{name(company)}: {n} amount(s) from before {report.companies[company]['first_month']} left out"
-              for company, n in notes["early"].items()]
+    for company, n in notes["not_owned"].items():
+        s = report.companies[company]
+        after = f" or after {s['last_month']}" if s["last_month"] else ""
+        lines.append(f"{name(company)}: {n} amount(s) from before {s['first_month']}{after} not used")
     lines += [f"{shown}: arrived after {report.as_of}, not used" for shown in notes["after"]]
     lines += [f"{shown}: not a CSV file in a company folder, not read" for shown in notes["skipped"]]
     lines += [f"{shown}: no amount in this row, skipped" for shown in notes["blank"]]
+    lines.append("Every amount is read as one month only. A year to date file can tie perfectly and still be wrong")
     lines.append("Cash and headcount have no total to check against, for any company")
     lines.append("An account mapped to the wrong line only shows up here if it changes one of the totals")
     yield "Not checked or not used", f"{len(report.rows)} company months arrived.", lines
@@ -316,16 +354,20 @@ def problem_sections(report):
 
 def print_report(report, rates, to):
     print(f"As of {report.as_of}. EBITDA is the figure each company reports. It is not recalculated or adjusted.")
-    print("! = does not tie to the company's own total.  r = restated.  incomplete = something is missing, see below.")
+    print("! = does not tie to the company's own totals.  ? = no total to check it against.  r = restated.")
+    print("incomplete = something is missing, see below.")
     for company, s in report.companies.items():
-        print(f"\n{safe(s['name'])} ({s['currency']})\n{company_table(report, company)}")
+        warning = growth_warning(report, [company])
+        print(f"\n{safe(s['name'])} ({s['currency']})\n{company_table(report, company)}{warning}")
     for currency in sorted({s["currency"] for s in report.companies.values()}):
         owned = [s for s in report.companies.values() if s["currency"] == currency]
-        print(f"\nAll {currency} companies ({len(owned)}), simple sum\n{total_table(report, currency)}")
+        warning = growth_warning(report, [c for c, s in report.companies.items() if s["currency"] == currency])
+        print(f"\nAll {currency} companies ({len(owned)}), simple sum\n{total_table(report, currency)}{warning}")
     if rates is None:
         print("\nDifferent currencies are never added together unless you give the rates.")
     else:
-        print(f"\nAll companies in {to}, at the rates you gave, simple sum\n{total_table(report, None, rates, to)}")
+        print(f"\nAll companies in {to}, at the rates you gave, simple sum\n{total_table(report, None, rates, to)}"
+              + growth_warning(report, report.companies))
         used = {(m, report.companies[c]["currency"]) for c, m in report.rows if report.companies[c]["currency"] != to}
         for month, currency in sorted(used - set(rates)):
             print(f"  No {currency} rate for {month}, so that total is incomplete.")
@@ -342,7 +384,8 @@ def print_trace(report, company, month):
         raise DataError(f"{safe(company)!r} is not in companies.json")
     rows = report.rows.get((company, month))
     if not rows:
-        raise DataError(f"No amounts for {safe(company)} {safe(month)} as of {report.as_of}")
+        blank = " The newest file leaves the month blank" if (company, month) in report.arrived else ""
+        raise DataError(f"No amounts for {safe(company)} {safe(month)} as of {report.as_of}.{blank}")
     s = report.companies[company]
     print(f"{safe(s['name'])}, {month}, {s['currency']}, file units {s['units']:,}, period ended {rows[0]['period_end']}")
     print(f"From {rows[0]['path']}, arrived {rows[0]['received']}\n")
@@ -355,7 +398,13 @@ def print_trace(report, company, month):
     for name, signs in NUMBERS.items():
         value = report.number(company, month, name)
         text = "incomplete" if value is None else people(value) if name == "headcount" else money(value, 2)
-        print(f"{TITLES[name]}: {text}\n{lines([r for r in rows if r['goes_to'] in signs], signs)}\n")
+        print(f"{TITLES[name]}: {text}\n{lines([r for r in rows if r['goes_to'] in signs], signs)}")
+        for row in report.absent:
+            if (row["company_id"], row["month"]) == (company, month) and row["goes_to"] in signs:
+                print(f"  MISSING: {account(row)} has no amount in this file")
+        if any(r["goes_to"] is None for r in rows):
+            print("  INCOMPLETE: an account is not mapped, see below")
+        print()
     for title, choose in {"Their own totals, used only as a check": lambda r: r["goes_to"] in ("stated_revenue", "stated_gross_margin"),
                           "Left out on purpose": lambda r: r["goes_to"] == "left_out",
                           "NOT MAPPED": lambda r: r["goes_to"] is None}.items():
